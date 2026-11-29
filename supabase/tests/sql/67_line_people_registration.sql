@@ -44,7 +44,7 @@ SELECT t.check('PEOPLE', 'for every list the count equals the total of the list'
     (SELECT bool_and((t.exec_as(t.u('owner'), 'authenticated', format($q$select public.line_people_list(%L, NULL, 1, 0)$q$, v)) ->> 'total')::bigint
                      = (t.exec_as(t.u('owner'), 'authenticated', 'select public.line_people_counts()') ->> k)::bigint)
        FROM (VALUES ('ALL','all'),('UNREG','unreg'),('PENDING','pending'),('NEEDINFO','needinfo'),('CUSTOMERS','customers'),
-                    ('STAFF','staff'),('DRIVERS','drivers'),('GENERAL','general'),('REJECTED','rejected'),
+                    ('STAFF','staff'),('GENERAL','general'),('REJECTED','rejected'),
                     ('UNLINKED','unlinked'),('BLOCKED','blocked')) AS x(v, k)));
 SELECT t.check('PEOPLE', 'seven fresh friends wait: 6 requests + the blocked one is in BLOCKED only',
     (t.exec_as(t.u('owner'), 'authenticated', 'select public.line_people_counts()') ->> 'pending')::int >= 6

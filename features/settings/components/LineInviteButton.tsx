@@ -12,12 +12,12 @@ import { type LineInviteKind } from '@/lib/line/config'
 import { useAuth } from '@/features/auth/contexts/AuthContext'
 
 /**
- * Settings › LINE: one invite flow for staff, drivers and customers. The link opens the LIFF
+ * Settings › LINE: one invite flow for staff and customers. The link opens the LIFF
  * page in the person's own LINE (name / phone / LINE ID typed there); the code also works
  * typed in the OA chat when LIFF is not set up yet.
  */
 
-const KIND_LABEL: Record<LineInviteKind, string> = { STAFF: 'พนักงาน', DRIVER: 'คนขับ', CUSTOMER: 'ลูกค้า' }
+const KIND_LABEL: Record<LineInviteKind, string> = { STAFF: 'พนักงาน', CUSTOMER: 'ลูกค้า' }
 
 export function LineInviteButton({ kind, target, name, disabled }: { kind: LineInviteKind; target: string; name: string; disabled?: boolean }) {
   const { user } = useAuth()

@@ -1,16 +1,14 @@
--- LINE forms (migration 20261113100000_line_forms_v1): driver job form + OWNER income/expense form.
--- Uses 00_setup.sql and the helpers t.dispatch / t.driver_task / t.events of 55_line_driver_steps.sql.
+-- LINE forms (migration 20261113100000_line_forms_v1): staff job form + OWNER income/expense form.
+-- Uses 00_setup.sql and the helpers t.job_link / t.dispatch / t.job_task / t.events of 55_line_job_steps.sql.
+-- The job goes to 'nomenu' (jobs to staff since 20261129100000); 71_line_restrictions_abuse.sql uses it and unlinks it.
 -- Server functions are called as postgres (the server), like 50/55.
 \set ON_ERROR_STOP 1
 
 SELECT t.set('lf_policies_before', (SELECT policies::text FROM public.store_settings WHERE singleton));
 UPDATE public.store_settings
    SET policies = COALESCE(policies, '{}'::jsonb) || jsonb_build_object(
-       'delivery_drivers', jsonb_build_array(jsonb_build_object('id', 'D931', 'name', 'คนขับฟอร์ม', 'active', true)),
        'finance_income_items', jsonb_build_array('ค่าเช่าที่', 'รายรับอื่นๆ'))
  WHERE singleton;
-INSERT INTO public.line_contacts (line_user_id, driver_code, status, followed, linked_at)
-VALUES ('U' || repeat('3', 31) || '1', 'D931', 'LINKED', true, now());
 -- owner / cashier may already have a LINE row from earlier files: keep it (status put back at the end)
 CREATE FUNCTION t.lf_link(p_user text, p_digit text) RETURNS text LANGUAGE plpgsql AS $$
 BEGIN
@@ -31,27 +29,27 @@ BEGIN
     END IF;
 END;
 $$;
-SELECT t.set('u931', 'U' || repeat('3', 31) || '1'), t.set('u_owner', t.lf_link('owner', '2')),
+SELECT t.set('u931', t.job_link('nomenu', '5')), t.set('u_owner', t.lf_link('owner', '2')),
        t.set('u_cashier', t.lf_link('cashier', '3')), t.set('u_none', 'U' || repeat('3', 31) || '4');
 
--- ---------------------------------------------------------------- driver job form
+-- ---------------------------------------------------------------- staff job form
 SELECT t.set('lf_apt', (t.ok('LFORM-SETUP', 'owner creates a job', 'owner', $q$select public.appointment_save(NULL,
     '{"appointment_type":"DELIVERY","title":"ส่งของ ฟอร์ม LINE","location":"บ้านลูกค้า","contact_name":"คุณฟอร์ม","contact_phone":"0811111111","start_datetime":"2031-06-01T02:00:00Z","end_datetime":"2031-06-01T03:00:00Z"}'::jsonb)$q$)
     -> 'appointment' ->> 'id'));
-SELECT t.dispatch(t.v('lf_apt')::uuid, 'D931');
-SELECT t.set('lf_task', t.driver_task(t.v('lf_apt')::uuid, 'D931', 'lf-key-0001')::text);
+SELECT t.dispatch(t.v('lf_apt')::uuid, 'nomenu');
+SELECT t.set('lf_task', t.job_task(t.v('lf_apt')::uuid, 'nomenu', 'lf-key-0001')::text);
 
-SELECT t.set('job1', public.line_driver_job(t.v('u931'), t.v('lf_task')::uuid)::text);
-SELECT t.check('LFORM-JOB', 'the driver sees the job, place, contact and the next step',
+SELECT t.set('job1', public.line_job_detail(t.v('u931'), t.v('lf_task')::uuid)::text);
+SELECT t.check('LFORM-JOB', 'the staff member sees the job, place, contact and the next step',
     t.v('job1')::jsonb ->> 'result' = 'OK'
     AND t.v('job1')::jsonb #>> '{appointment,place}' = 'บ้านลูกค้า'
     AND t.v('job1')::jsonb #>> '{appointment,phone}' = '0811111111'
     AND t.v('job1')::jsonb #>> '{task,status}' = 'SENT'
     AND (t.v('job1')::jsonb ->> 'holds')::boolean, t.v('job1'));
-SELECT t.check('LFORM-JOB', 'another LINE (not the job''s driver) sees nothing',
-    public.line_driver_job(t.v('u_owner'), t.v('lf_task')::uuid) ->> 'result' = 'NOT_ASSIGNEE'
-    AND public.line_driver_job(t.v('u_none'), t.v('lf_task')::uuid) ->> 'result' = 'NOT_ASSIGNEE'
-    AND public.line_driver_job(t.v('u931'), gen_random_uuid()) ->> 'result' = 'NOT_FOUND');
+SELECT t.check('LFORM-JOB', 'another LINE (not the job''s staff member) sees nothing',
+    public.line_job_detail(t.v('u_owner'), t.v('lf_task')::uuid) ->> 'result' = 'NOT_ASSIGNEE'
+    AND public.line_job_detail(t.v('u_none'), t.v('lf_task')::uuid) ->> 'result' = 'NOT_ASSIGNEE'
+    AND public.line_job_detail(t.v('u931'), gen_random_uuid()) ->> 'result' = 'NOT_FOUND');
 
 SELECT public.line_task_postback(t.v('u931'), t.v('lf_task')::uuid, 'ACCEPT');
 SELECT t.set('photo1', t.v('lf_task') || '/' || gen_random_uuid() || '.jpg');
@@ -73,7 +71,7 @@ SELECT t.check('LFORM-STEP', 'a photo of another job, 4 photos or a note over 50
     AND NOT EXISTS (SELECT 1 FROM jsonb_array_elements(t.events(t.v('lf_apt')::uuid)) e WHERE e ->> 'stage' = 'TRANSIT'));
 SELECT t.check('LFORM-STEP', 'the job form shows the recorded steps and the new next step',
     (SELECT r ->> 'next_stage' = 'TRANSIT' AND jsonb_array_length(r -> 'events') >= 4
-       FROM public.line_driver_job(t.v('u931'), t.v('lf_task')::uuid) r));
+       FROM public.line_job_detail(t.v('u931'), t.v('lf_task')::uuid) r));
 
 -- ---------------------------------------------------------------- OWNER income / expense form
 SELECT t.check('LFORM-FIN', 'the form opens only for the OWNER''s own LINE and lists the income items',
@@ -101,7 +99,7 @@ SELECT t.check('LFORM-FIN', 'an income goes straight into finance as other incom
     AND (SELECT i.amount = 1200 AND i.category = 'ค่าเช่าที่' AND i.channel = 'TRANSFER' AND i.created_by = t.u('owner')
            FROM public.other_income_entries i WHERE i.income_no = t.v('inc1')::jsonb ->> 'doc_no')
     AND (SELECT count(*) FROM public.finance_ledger_entries)::bigint = t.v('fin_ledger_before')::bigint + 2, t.v('inc1'));
-SELECT t.check('LFORM-FIN', 'staff, drivers and unknown LINE cannot save; bad values are refused; nothing is written',
+SELECT t.check('LFORM-FIN', 'staff and unknown LINE cannot save; bad values are refused; nothing is written',
     public.line_finance_entry(t.v('u_cashier'), 'EXPENSE', 'FUEL', 10, 'CASH', NULL) ->> 'result' = 'NOT_OWNER'
     AND public.line_finance_entry(t.v('u931'), 'INCOME', 'x', 10, 'CASH', NULL) ->> 'result' = 'NOT_OWNER'
     AND public.line_finance_entry(t.v('u_none'), 'INCOME', 'x', 10, 'CASH', NULL) ->> 'result' = 'NOT_OWNER'
@@ -115,7 +113,7 @@ SELECT t.check('LFORM-FIN', 'staff, drivers and unknown LINE cannot save; bad va
 
 -- ---------------------------------------------------------------- server only
 SELECT t.err('LFORM-SEC', 'a signed-in member cannot call the job form function', 'owner',
-    format($q$select public.line_driver_job(%L, %L::uuid)$q$, t.v('u931'), t.v('lf_task')), 'permission denied');
+    format($q$select public.line_job_detail(%L, %L::uuid)$q$, t.v('u931'), t.v('lf_task')), 'permission denied');
 SELECT t.err('LFORM-SEC', 'a signed-in member cannot save finance through the LINE function', 'owner',
     format($q$select public.line_finance_entry(%L, 'INCOME', 'x', 10, 'CASH', NULL)$q$, t.v('u_owner')), 'permission denied');
 SELECT t.err('LFORM-SEC', 'the public (anon) cannot read the OWNER form', 'owner',

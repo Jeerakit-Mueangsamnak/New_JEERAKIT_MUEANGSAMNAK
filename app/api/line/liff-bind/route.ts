@@ -4,7 +4,7 @@ import { createSupabaseLineStore } from '@/lib/line/supabase-store'
 /**
  * LIFF invite page → link this LINE to the person the invite code was made for. Public (the
  * person has no POS session): the LINE ID token, verified with LINE, proves the LINE account;
- * the single-use code proves which staff member / driver / customer it is. The database keeps
+ * the single-use code proves which staff member / customer it is. The database keeps
  * what was typed and flags a name / phone that does not match (line_liff_bind).
  */
 export const dynamic = 'force-dynamic'
@@ -15,7 +15,6 @@ const MESSAGES: Record<string, string> = {
   RATE_LIMITED: 'ส่งคำขอถี่เกินไป กรุณารอสักครู่แล้วลองใหม่',
   DUPLICATE: 'รับคำขอนี้แล้ว กรุณารอสักครู่',
   LINKED_STAFF: 'ผูก LINE กับบัญชีพนักงานเรียบร้อย',
-  LINKED_DRIVER: 'ผูก LINE กับรายชื่อคนขับเรียบร้อย',
   LINKED_CUSTOMER: 'ผูก LINE กับร้านเรียบร้อย คุณจะได้รับแจ้งเตือนทาง LINE นี้',
   ALREADY_LINKED: 'LINE นี้ผูกกับร้านไว้แล้ว',
   INVALID: 'ลิงก์ไม่ถูกต้องหรือถูกใช้ไปแล้ว กรุณาขอลิงก์ใหม่จากร้าน',

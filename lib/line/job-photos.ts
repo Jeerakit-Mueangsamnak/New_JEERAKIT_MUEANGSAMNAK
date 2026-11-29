@@ -1,4 +1,4 @@
-/** Driver job photos sent by the LIFF job form (owner 2026-11-13): at most 3, each at most 2 MB. */
+/** Job photos sent by the LIFF job form (owner 2026-11-13): at most 3, each at most 2 MB. */
 export const JOB_PHOTO_LIMIT = 3
 export const JOB_PHOTO_MAX_BYTES = 2 * 1024 * 1024
 const PHOTO = /^data:image\/(jpeg|png|webp);base64,([A-Za-z0-9+/=]+)$/

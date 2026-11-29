@@ -6,16 +6,14 @@ import { CustomerAutocomplete } from '@/components/common/CustomerAutocomplete'
 import { CustomSelect } from '@/components/common/CustomSelect'
 import { LineInviteButton } from '@/features/settings/components/LineInviteButton'
 import { loadCustomers } from '@/features/customers/services/customer-storage'
-import { loadDrivers, type DeliveryDriver } from '@/features/appointments/services/driver-registry'
 import { createClient } from '@/lib/supabase/client'
 import type { Customer } from '@/lib/types/rental-pos'
 
 /**
  * LINE › ยืนยัน & จัดการ › สร้างลิงก์ผูก LINE (owner 2026-11-26). Customers and staff take different values:
- * a customer = one customer record; staff = one app user (พนักงานร้าน) or one driver code (คนขับรถ).
+ * a customer = one customer record; staff = one app user (พนักงานร้าน).
  * The link itself is the same single-use LIFF invite (LineInviteButton).
  */
-type StaffKind = 'STAFF' | 'DRIVER'
 interface Member {
   id: string
   display_name: string | null
@@ -28,16 +26,11 @@ const TITLE = 'flex items-center gap-1.5 text-xs font-bold text-slate-900 dark:t
 export function LineInviteArea() {
   const [customers, setCustomers] = useState<Customer[]>([])
   const [customer, setCustomer] = useState<Customer | null>(null)
-  const [drivers, setDrivers] = useState<DeliveryDriver[]>([])
   const [members, setMembers] = useState<Member[]>([])
-  const [staffKind, setStaffKind] = useState<StaffKind>('STAFF')
   const [personId, setPersonId] = useState('')
 
   useEffect(() => {
-    const reload = () => {
-      setCustomers(loadCustomers())
-      setDrivers(loadDrivers().filter((d) => d.active))
-    }
+    const reload = () => setCustomers(loadCustomers())
     reload()
     window.addEventListener('app-storage-update', reload)
     return () => window.removeEventListener('app-storage-update', reload)
@@ -55,10 +48,7 @@ export function LineInviteArea() {
     }
   }, [])
 
-  const people =
-    staffKind === 'STAFF'
-      ? members.map((m) => ({ value: m.id, label: m.display_name || m.username || 'ไม่ระบุชื่อ' }))
-      : drivers.map((d) => ({ value: d.id, label: `${d.id} · ${d.name}` }))
+  const people = members.map((m) => ({ value: m.id, label: m.display_name || m.username || 'ไม่ระบุชื่อ' }))
   const person = people.find((p) => p.value === personId) ?? null
 
   return (
@@ -86,24 +76,10 @@ export function LineInviteArea() {
           สร้างลิงก์ผูก LINE · พนักงาน
         </span>
         <div className="flex items-center gap-2 min-w-0">
-          <div className="w-32 shrink-0">
-            <CustomSelect
-              value={staffKind}
-              ariaLabel="ประเภทพนักงาน"
-              onChange={(v) => {
-                setStaffKind(v as StaffKind)
-                setPersonId('')
-              }}
-              options={[
-                { value: 'STAFF', label: 'พนักงานร้าน' },
-                { value: 'DRIVER', label: 'คนขับรถ' },
-              ]}
-            />
-          </div>
           <div className="flex-1 min-w-0">
             <CustomSelect value={personId} ariaLabel="เลือกพนักงาน" placeholder="เลือกรายชื่อ" searchable onChange={(v) => setPersonId(String(v))} options={people} />
           </div>
-          <LineInviteButton kind={staffKind} target={person?.value ?? ''} name={person?.label ?? ''} disabled={!person} />
+          <LineInviteButton kind="STAFF" target={person?.value ?? ''} name={person?.label ?? ''} disabled={!person} />
         </div>
       </div>
     </div>

@@ -21,7 +21,6 @@ import {
   QrCode,
   ReceiptText,
   Settings2,
-  Truck,
   UserCheck,
   UserCog,
   UserPlus,
@@ -41,7 +40,6 @@ import { useAuth } from '@/features/auth/contexts/AuthContext'
 import { useToast } from '@/components/common/Toast'
 import { getLineOaInfo, getLinePeopleCounts, type LinePeopleCounts, type LinePeopleView, type LinePerson } from '@/app/actions/line'
 import type { LineTemplateCategory } from '@/lib/line/config'
-import { DeliveryDriversPanel } from '@/features/settings/components/DeliveryDriversPanel'
 import { LineConnectionPanel, type LineSettingsView } from '@/features/settings/components/LineSettingsPanel'
 import { LineSettingsWorkspace } from '@/features/settings/components/LineSettingsWorkspace'
 import { LineBillCardDesigner } from '@/features/settings/components/LineBillCardDesigner'
@@ -87,7 +85,7 @@ const MAIN_TABS: ReadonlyArray<{ id: MainTab; label: string; icon: ReactNode; ow
 ]
 
 /** ยืนยัน & จัดการ: the request lists, one filter over the same 10-row table. */
-type ConfirmView = Exclude<LinePeopleView, 'CUSTOMERS' | 'STAFF' | 'DRIVERS'>
+type ConfirmView = Exclude<LinePeopleView, 'CUSTOMERS' | 'STAFF'>
 const CONFIRM_VIEWS: readonly ConfirmView[] = ['PENDING', 'NEEDINFO', 'UNREG', 'GENERAL', 'REJECTED', 'UNLINKED', 'BLOCKED', 'ALL']
 
 /** สมาชิก (owner 2026-11-28): one table, ลูกค้า or พนักงาน picked from the tab's own dropdown. */
@@ -99,7 +97,7 @@ const MEMBER_GROUPS: ReadonlyArray<{ value: MemberGroup; label: string }> = [
 
 /** The buttons on the right of สมาชิก: shown for the group picked; each opens its list in a window. Customer reminders
  *  are the topic buttons under แจ้งเตือนลูกค้า (LINE_REMINDER_RULES), sent to the customer picked in the table. */
-type SendAction = 'SLIPS' | 'TASKS' | 'DRIVERS'
+type SendAction = 'SLIPS' | 'TASKS'
 const SEND_GROUPS: ReadonlyArray<{ group: MemberGroup; actions: ReadonlyArray<{ id: SendAction; label: string; icon: ReactNode; variant: 'share' | 'info'; ownerOnly?: boolean }> }> = [
   {
     group: 'CUSTOMERS',
@@ -111,7 +109,6 @@ const SEND_GROUPS: ReadonlyArray<{ group: MemberGroup; actions: ReadonlyArray<{ 
     group: 'TEAM',
     actions: [
       { id: 'TASKS', label: 'สั่งงานด่วน', icon: icon(ClipboardList), variant: 'share' },
-      { id: 'DRIVERS', label: 'คนขับรถ', icon: icon(Truck), variant: 'info' },
     ],
   },
 ]
@@ -165,7 +162,7 @@ type Place =
 function placeOf(view: string): Place {
   if ((CONFIRM_VIEWS as readonly string[]).includes(view)) return { tab: 'MANAGE', confirm: view as ConfirmView }
   if (view === 'CUSTOMERS' || view === 'LINKED' || view === 'OVERVIEW') return { tab: 'PEOPLE' }
-  if (view === 'SLIPS' || view === 'TASKS' || view === 'DRIVERS') return { tab: 'PEOPLE', send: view }
+  if (view === 'SLIPS' || view === 'TASKS') return { tab: 'PEOPLE', send: view }
   if (view === 'MANUAL') return { tab: 'PEOPLE' }
   if (view === 'MSG_STAFF') return { tab: 'MESSAGES', pick: 'STAFF' }
   if (view === 'MSG_OWNER') return { tab: 'MESSAGES', pick: 'OWNER' }
@@ -506,7 +503,6 @@ export function LinePeoplePage() {
         <AppModalBody noPadding className="h-[75vh] flex flex-col">
           {send?.id === 'SLIPS' && <LineSlipsPanel tabs={null} />}
           {send?.id === 'TASKS' && <LineTasksPanel tabs={null} />}
-          {send?.id === 'DRIVERS' && <DeliveryDriversPanel tabs={null} />}
         </AppModalBody>
       </AppModal>
 

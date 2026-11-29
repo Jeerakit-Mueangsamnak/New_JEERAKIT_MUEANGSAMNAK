@@ -27,9 +27,9 @@ const ID = (n: number) => `richmenu-${n.toString(16).padStart(32, '0')}`
 const USER = (n: number) => 'U' + String(n).repeat(32)
 const png = (kind: RichMenuKind) => new Uint8Array(readFileSync(join(process.cwd(), 'public/line/rich-menu', `${kind}.png`)))
 
-describe('the five menus', () => {
-  it('are GENERAL, CUSTOMER, STAFF, DRIVER and OWNER, and every button has an action the system already answers', () => {
-    expect([...RICH_MENU_KINDS]).toEqual(['GENERAL', 'CUSTOMER', 'STAFF', 'DRIVER', 'OWNER'])
+describe('the four menus', () => {
+  it('are GENERAL, CUSTOMER, STAFF and OWNER (no driver menu: jobs go to staff), and every button has an action the system already answers', () => {
+    expect([...RICH_MENU_KINDS]).toEqual(['GENERAL', 'CUSTOMER', 'STAFF', 'OWNER'])
     for (const kind of RICH_MENU_KINDS) {
       const items = richMenuItems(kind, ctx)
       expect(items.length).toBe(richMenuCells(kind).length)
@@ -54,7 +54,7 @@ describe('the five menus', () => {
     expect(richMenuItems('GENERAL', { ...ctx, registerUrl: 'https://liff.line.me/1/register' }).find((i) => i.id === 'register')?.action).toEqual({ type: 'uri', uri: 'https://liff.line.me/1/register' })
   })
 
-  it('only buttons whose function exists are on the customer / staff / driver menus (no "my rentals", "my jobs", "report a problem")', () => {
+  it('only buttons whose function exists are on the customer / staff / owner menus (no "my rentals", "my jobs", "report a problem")', () => {
     const all = RICH_MENU_KINDS.flatMap((k) => richMenuItems(k, ctx).map((i) => i.label)).join('|')
     for (const notBuilt of ['ดูรายการเช่าของฉัน', 'เอกสารของฉัน', 'งานของฉัน', 'รายงานปัญหา', 'ประวัติงาน', 'กำหนดคืน']) expect(all).not.toContain(notBuilt)
   })
@@ -87,7 +87,7 @@ describe('the five menus', () => {
     expect(richMenuKindOf({ status: 'UNLINKED', customer_id: 'c' })).toBe('GENERAL')
     expect(richMenuKindOf({ status: 'LINKED', customer_id: 'c' })).toBe('CUSTOMER')
     expect(richMenuKindOf({ status: 'LINKED', profile_id: 'p' })).toBe('STAFF')
-    expect(richMenuKindOf({ status: 'LINKED', driver_code: 'D001' })).toBe('DRIVER')
+    expect(richMenuKindOf({ status: 'LINKED', profile_id: 'p', role: 'OWNER' })).toBe('OWNER')
     expect(richMenuKindOf({ status: 'LINKED' })).toBe('GENERAL')
   })
 })
@@ -279,7 +279,7 @@ describe('publishing and un-publishing (server actions)', () => {
     const r = await getRichMenuStatus()
     expect(r.success).toBe(true)
     expect(r.data?.mode).toBe('live')
-    expect(r.data?.menus.map((x) => x.kind)).toEqual(['GENERAL', 'CUSTOMER', 'STAFF', 'DRIVER', 'OWNER'])
+    expect(r.data?.menus.map((x) => x.kind)).toEqual(['GENERAL', 'CUSTOMER', 'STAFF', 'OWNER'])
     expect(r.data?.menus[1]).toMatchObject({ people: 3, on_menu: 2, published_at: '2026-11-21T01:00:00Z', image: '/line/rich-menu/CUSTOMER.png' })
     expect(r.data?.menus[0].items).toContain('ดูรายการสินค้า')
   })

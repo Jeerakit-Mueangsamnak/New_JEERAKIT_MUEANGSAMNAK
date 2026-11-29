@@ -1,13 +1,22 @@
-import { readFileSync } from 'node:fs'
+import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 
 const SQL = readFileSync(join(process.cwd(), 'supabase/migrations/20261122125635_line_delivery_scope_v1.sql'), 'utf8')
 
-describe('migration 20261122125635 (delivery scope)', () => {
-  const allowed = SQL.slice(SQL.indexOf('CREATE OR REPLACE FUNCTION public._line_delivery_allowed'), SQL.indexOf('-- 2. A word from the shop'))
+/** The newest definition of _line_delivery_allowed (20261129100000 took the driver branch out). */
+function latestAllowed(): string {
+  const dir = join(process.cwd(), 'supabase/migrations')
+  const head = 'CREATE OR REPLACE FUNCTION public._line_delivery_allowed'
+  const file = readdirSync(dir).filter((f) => f.endsWith('.sql')).sort().reverse().map((f) => readFileSync(join(dir, f), 'utf8')).find((t) => t.includes(head))!
+  const from = file.indexOf(head)
+  return file.slice(from, file.indexOf('$$;', file.indexOf('AS $$', from)) + 3)
+}
 
-  it('is the single definition of what a contact may receive', () => {
+describe('migration 20261122125635 (delivery scope)', () => {
+  const allowed = latestAllowed()
+
+  it('one definition per migration of what a contact may receive', () => {
     expect(SQL.match(/CREATE OR REPLACE FUNCTION public\._line_delivery_allowed/g)).toHaveLength(1)
     expect(SQL).toMatch(/REVOKE ALL ON FUNCTION public\._line_delivery_allowed\(public\.line_contacts, text, text\) FROM PUBLIC, anon, authenticated, service_role;/)
   })
@@ -21,7 +30,8 @@ describe('migration 20261122125635 (delivery scope)', () => {
   it('every other source (bill, appointment, task, card) needs a linked, reviewed, still-active account', () => {
     expect(allowed).toContain("ELSE c.status = 'LINKED' AND NOT c.needs_review AND (")
     expect(allowed).toContain("x.id = c.profile_id AND x.status = 'ACTIVE'")
-    expect(allowed).toContain('public._line_driver_active(c.driver_code)')
+    // customers and staff (and the owner) only: no driver accounts since 2026-11-29
+    expect(allowed).not.toMatch(/driver/i)
   })
 
   it('the shop’s own message is validated as one plain text message', () => {

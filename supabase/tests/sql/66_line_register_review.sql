@@ -31,7 +31,7 @@ SELECT t.check('REG-REVIEW', 'follow: an http picture is ignored',
         AND picture_url = 'https://profile.line-scdn.net/abc'
        FROM public.line_contacts WHERE line_user_id = 'U' || repeat('5', 31) || '1'));
 SELECT t.check('REG-REVIEW', 'follow: nobody is a customer yet',
-    (SELECT customer_id IS NULL AND profile_id IS NULL AND driver_code IS NULL FROM public.line_contacts WHERE line_user_id = 'U' || repeat('5', 31) || '1'));
+    (SELECT customer_id IS NULL AND profile_id IS NULL FROM public.line_contacts WHERE line_user_id = 'U' || repeat('5', 31) || '1'));
 
 -- 2. the stranger types the phone of a customer without LINE
 SELECT t.check('REG-REVIEW', 'typed phone of a known customer: only a request (PENDING), no link',

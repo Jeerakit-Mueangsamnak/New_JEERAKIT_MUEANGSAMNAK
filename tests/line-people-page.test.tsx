@@ -82,7 +82,6 @@ vi.mock('@/components/common/ConfirmDialogProvider', () => ({ useConfirm: () => 
 vi.mock('@/features/auth/contexts/AuthContext', () => ({ useAuth: () => ({ user: { id: 'u1', role: m.role, status: 'ACTIVE', menus: [] } }) }))
 vi.mock('@/features/customers/hooks/useCreateCustomer', () => ({ useCreateCustomer: () => vi.fn() }))
 vi.mock('@/features/customers/components/NewCustomerModal', () => ({ NewCustomerModal: () => null }))
-vi.mock('@/features/settings/components/DeliveryDriversPanel', () => ({ DeliveryDriversPanel: () => <div>คนขับรถ (stub)</div> }))
 vi.mock('@/features/settings/components/LineSettingsWorkspace', () => ({ LineSettingsWorkspace: () => <div>ตั้งค่า LINE (stub)</div> }))
 vi.mock('@/features/settings/components/LineBillCardDesigner', () => ({ LineBillCardDesigner: () => <div>การ์ดบิล (stub)</div> }))
 vi.mock('@/features/settings/components/line/LineTasksPanel', () => ({ LineTasksPanel: () => <div>สั่งงาน (stub)</div> }))
@@ -124,7 +123,6 @@ const person = (over: Record<string, unknown>) => ({
   customer_phone: null,
   profile_id: null,
   profile_name: null,
-  driver_code: null,
   linked_at: null,
   unlinked_at: null,
   unlink_reason: null,
@@ -143,7 +141,7 @@ const requestRow = person({
 const customerRow = person({ id: C3, display_name: 'Mint', status: 'LINKED', register_status: null, customer_id: CUST, customer_name: 'สมหญิง ใจดี', customer_phone: '0811111111', linked_at: '2026-10-29T01:00:00Z' })
 const staffRow = person({ id: C1, display_name: 'Nok', status: 'LINKED', register_status: null, profile_id: 'p1', profile_name: 'น้องนก', linked_at: '2026-10-29T01:00:00Z' })
 
-const COUNTS = { all: 5, unreg: 1, pending: 2, needinfo: 0, customers: 1, staff: 1, drivers: 0, general: 3, rejected: 0, unlinked: 0, blocked: 1 }
+const COUNTS = { all: 5, unreg: 1, pending: 2, needinfo: 0, customers: 1, staff: 1, general: 3, rejected: 0, unlinked: 0, blocked: 1 }
 
 async function showPage() {
   await act(async () => {
@@ -190,7 +188,6 @@ describe('เมนู LINE', () => {
       if (view === 'PENDING') return { success: true, data: { total: 1, rows: [requestRow] } }
       if (view === 'MEMBERS') return { success: true, data: { total: 1, rows: [customerRow] } }
       if (view === 'STAFF') return { success: true, data: { total: 1, rows: [staffRow] } }
-      if (view === 'DRIVERS') return { success: true, data: { total: 0, rows: [] } }
       return { success: true, data: { total: 1, rows: [person({})] } }
     })
     m.audit.mockResolvedValue({ success: true, data: [] })
@@ -272,7 +269,7 @@ describe('เมนู LINE', () => {
     expect(screen.getByText(`เตือน ${rule.label} · สมหญิง ใจดี`)).toBeTruthy()
   })
 
-  it('สมาชิก · พนักงาน: staff and drivers in one list; สั่งงานด่วน and คนขับรถ open their windows; สลิปรอตรวจ is the customers’', async () => {
+  it('สมาชิก · พนักงาน: the staff list (no drivers); สั่งงานด่วน opens its window; สลิปรอตรวจ is the customers’', async () => {
     m.role = 'OWNER'
     await showPage()
     await click(screen.getByRole('button', { name: 'สลิปรอตรวจ' }))
@@ -281,7 +278,8 @@ describe('เมนู LINE', () => {
     await showPage()
     await openTeam()
     expect(m.list).toHaveBeenCalledWith('STAFF', '', 0, 50)
-    expect(m.list).toHaveBeenCalledWith('DRIVERS', '', 0, 50)
+    expect(m.list).not.toHaveBeenCalledWith('DRIVERS', expect.anything(), expect.anything(), expect.anything())
+    expect(screen.queryByRole('button', { name: 'คนขับรถ' })).toBeNull()
     expect(within(screen.getByTestId('line-people-TEAM')).getByText('Nok')).toBeTruthy()
     expect(screen.queryByRole('button', { name: 'สลิปรอตรวจ' })).toBeNull()
     expect(screen.queryByRole('button', { name: LINE_REMINDER_RULES[0].label })).toBeNull()

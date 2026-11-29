@@ -51,12 +51,11 @@ export function linkPill(p: LinePerson): Pill {
   return p.unlinked_at ? { text: 'ยกเลิกผูกแล้ว', tone: 'slate' } : { text: 'ยังไม่ผูก', tone: 'slate' }
 }
 
-/** Who the person is: only what the shop has confirmed (a linked customer / staff / driver), else a general person. */
+/** Who the person is: only what the shop has confirmed (a linked customer / staff), else a general person. */
 export function kindPill(p: LinePerson): Pill {
   if (p.status === 'LINKED') {
     if (p.customer_id) return { text: 'ลูกค้า', tone: 'violet' }
     if (p.profile_id) return { text: 'พนักงาน', tone: 'violet' }
-    if (p.driver_code) return { text: 'คนขับรถ', tone: 'violet' }
   }
   return { text: 'บุคคลทั่วไป', tone: 'slate' }
 }
@@ -124,7 +123,6 @@ export const PEOPLE_VIEW_LABEL: Record<LinePeopleView, string> = {
   CUSTOMERS: 'ลูกค้า',
   MEMBERS: 'สมาชิก',
   STAFF: 'พนักงาน',
-  DRIVERS: 'คนขับรถ',
   GENERAL: 'บุคคลทั่วไป',
   REJECTED: 'ถูกปฏิเสธ',
   UNLINKED: 'ยกเลิกผูกบัญชี',

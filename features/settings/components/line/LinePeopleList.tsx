@@ -16,7 +16,7 @@ const PILL = 'inline-flex items-center h-5 px-2 rounded-full text-[10px] font-bo
 
 const PillView = ({ pill }: { pill: Pill }) => <span className={`${PILL} ${PILL_TONE[pill.tone]}`}>{pill.text}</span>
 
-/** Staff and drivers in one list (owner 2026-11-26): a shop has few, so both lists are read whole (50 each). */
+/** The staff list (owner 2026-11-29: no drivers): a shop has few, so it is read whole (50). */
 const TEAM_READ = 50
 /** Rows asked from the database at a time (its most per call). */
 const CHUNK = 50
@@ -25,7 +25,7 @@ const lastSeen = (p: LinePerson) => p.last_event_at ?? p.created_at
 /**
  * One list of people (owner 2026-11-21): searched by the database, never the whole table. No ย้อนกลับ / ถัดไป
  * (owner 2026-11-28: a list table): it scrolls like the other tables and more rows are read as it nears the bottom.
- * Every list of คนใน LINE is this component with a different `view`; TEAM = staff and drivers.
+ * Every list of คนใน LINE is this component with a different `view`; TEAM = the shop's staff.
  * `tabs` = what is drawn first in the toolbar row (a title or a filter).
  */
 export function LinePeopleList({
@@ -75,13 +75,13 @@ export function LinePeopleList({
 
   const load = useCallback(async () => {
     if (view === 'TEAM') {
-      const [s, d] = await Promise.all([listLinePeople('STAFF', query, 0, TEAM_READ), listLinePeople('DRIVERS', query, 0, TEAM_READ)])
+      const s = await listLinePeople('STAFF', query, 0, TEAM_READ)
       if (!alive.current) return
-      if (!s.success || !s.data || !d.success || !d.data) {
-        setError((!s.success ? s.error : !d.success ? d.error : null) || 'โหลดรายชื่อไม่สำเร็จ')
+      if (!s.success || !s.data) {
+        setError(s.error || 'โหลดรายชื่อไม่สำเร็จ')
         return
       }
-      const all = [...s.data.rows, ...d.data.rows].sort((a, b) => lastSeen(b).localeCompare(lastSeen(a)))
+      const all = [...s.data.rows].sort((a, b) => lastSeen(b).localeCompare(lastSeen(a)))
       setError(null)
       setRows(all)
       setTotal(all.length)

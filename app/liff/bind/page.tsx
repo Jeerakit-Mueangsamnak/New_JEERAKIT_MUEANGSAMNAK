@@ -18,7 +18,6 @@ type Phase = 'loading' | 'form' | 'sending' | 'done' | 'error'
 
 const KIND_TITLE: Record<LineInviteKind, string> = {
   STAFF: 'ยืนยันตัวตนพนักงาน',
-  DRIVER: 'ยืนยันตัวตนคนขับ',
   CUSTOMER: 'ยืนยันตัวตนลูกค้า',
 }
 
@@ -60,7 +59,7 @@ export default function LineBindPage() {
       if (cancelled) return
       setLiff(sdk)
       setCode(t)
-      setKind(k === 'CUSTOMER' || k === 'DRIVER' ? k : 'STAFF')
+      setKind(k === 'CUSTOMER' ? k : 'STAFF')
       setIsFriend(friendship ? friendship.friendFlag : null)
       setName(profile?.displayName ?? '')
       setPhase('form')

@@ -1,9 +1,9 @@
 /**
  * The 9 job steps of an appointment (work_order.events). Same order as the database
  * (_work_order_stages, migration 20261015090000): สั่งงาน and ปิดงาน are the shop's, the steps
- * between are pressed by the dispatched driver on LINE. A step counts for the current dispatch
- * only: the events after the latest DISPATCH (a new driver starts again at รับงาน; the earlier
- * events stay in the list as history).
+ * between are pressed on LINE by the staff member the job was sent to. A step counts for the current
+ * dispatch only: the events after the latest DISPATCH (someone new starts again at รับงาน; the
+ * earlier events stay in the list as history).
  */
 export interface WorkStage {
   key: string
@@ -50,7 +50,7 @@ export function stageLabel(key: string, type?: string | null): string {
 
 /**
  * Events of the current dispatch: from the latest DISPATCH on (all of them when none). A
- * WITHDRAW after it (the shop took the driver off the job) ends that dispatch: nothing is current.
+ * WITHDRAW after it (the shop took the staff member off the job) ends that dispatch: nothing is current.
  */
 export function currentRunEvents<E extends { stage: string; status: string }>(events?: E[]): E[] {
   const list = events ?? []

@@ -991,10 +991,10 @@ export default function BillsPage() {
         <AppointmentDispatchModal
           sourceBill={selectedBillForDispatch}
           onClose={() => setSelectedBillForDispatch(null)}
-          onDispatched={(_appointments, outcome, driver) => {
+          onDispatched={(_appointments, outcome, staff) => {
             showToast(
-              outcome.lineSent ? 'สั่งงานและส่งเข้า LINE คนขับแล้ว' : 'บันทึกการสั่งงานแล้ว',
-              outcome.lineSent ? driver.name : `${driver.name} · ยังไม่ได้ส่งทาง LINE (${outcome.lineNote})${driver.phone ? ` แจ้งทางโทร ${driver.phone}` : ''}`,
+              outcome.lineSent ? 'สั่งงานและส่งเข้า LINE พนักงานแล้ว' : 'บันทึกการสั่งงานแล้ว',
+              outcome.lineSent ? staff.name : `${staff.name} · ยังไม่ได้ส่งทาง LINE (${outcome.lineNote})`,
               'SUCCESS'
             )
             if (outcome.withdrawNote) showToast('ถอนงานพนักงานคนเดิม', outcome.withdrawNote, 'INFO')

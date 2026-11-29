@@ -47,7 +47,7 @@ export const LINE_TEMPLATES = {
   TASK_ACCEPT_FIRST: { text: 'กรุณากด "รับงาน" ในข้อความงานก่อนอัปเดตขั้นตอน', vars: [] },
   TASK_WITHDRAWN: { text: 'ถอนงาน: {เรื่อง} งานนี้มอบให้ผู้อื่นแล้ว ไม่ต้องดำเนินการต่อ', vars: ['เรื่อง'] },
   TASK_CANCELLED: { text: 'ยกเลิกงาน: {เรื่อง} ({เหตุผล}) ไม่ต้องดำเนินการต่อ', vars: ['เรื่อง', 'เหตุผล'] },
-  DRIVER_ACCEPT_REMINDER: { text: 'ยังไม่ได้กดรับงาน: {เรื่อง} กรุณากด "รับงาน" ในข้อความงาน', vars: ['เรื่อง'] },
+  JOB_ACCEPT_REMINDER: { text: 'ยังไม่ได้กดรับงาน: {เรื่อง} กรุณากด "รับงาน" ในข้อความงาน', vars: ['เรื่อง'] },
   CUSTOMER_RETURN_REMINDER: {
     text: 'เรียนคุณ{ชื่อลูกค้า} บิล {เลขบิล} ครบกำหนดคืน {วันคืน} ยอดค้าง {ยอดค้าง} บาท ขอบคุณค่ะ {ชื่อร้าน}',
     vars: ['ชื่อลูกค้า', 'เลขบิล', 'วันคืน', 'ยอดค้าง', 'ชื่อร้าน'],
@@ -69,8 +69,8 @@ export const LINE_TEMPLATES = {
     vars: ['ชื่อลูกค้า', 'เรื่อง', 'วันนัด', 'ชื่อร้าน'],
   },
   CUSTOMER_JOB_STEP: {
-    text: 'เรียนคุณ{ชื่อลูกค้า} งาน "{เรื่อง}": {ขั้นตอน} (คนขับ {คนขับ}) {ชื่อร้าน}',
-    vars: ['ชื่อลูกค้า', 'เรื่อง', 'ขั้นตอน', 'คนขับ', 'ชื่อร้าน'],
+    text: 'เรียนคุณ{ชื่อลูกค้า} งาน "{เรื่อง}": {ขั้นตอน} (พนักงาน {พนักงาน}) {ชื่อร้าน}',
+    vars: ['ชื่อลูกค้า', 'เรื่อง', 'ขั้นตอน', 'พนักงาน', 'ชื่อร้าน'],
   },
   SLIP_OWNER_NEW: { text: 'ลูกค้าแนบสลิปทาง LINE: {ชื่อลูกค้า} บิล {เลขบิล} ยอด {ยอดเงิน} บาท ตรวจได้ที่เมนู LINE › สลิปรอตรวจ', vars: ['ชื่อลูกค้า', 'เลขบิล', 'ยอดเงิน'] },
   SLIP_APPROVED: {
@@ -226,23 +226,23 @@ export function taskMessages(taskId: string, vars: { ผู้สั่ง: stri
   ]
 }
 
-/** What the driver needs on the job card (all from the appointment; empty values are left out). */
-export interface DriverJobDetails {
+/** What the staff member needs on the job card (all from the appointment; empty values are left out). */
+export interface JobDetails {
   when?: string
   customer?: string
   phone?: string | null
   place?: string | null
   detail?: string | null
-  /** The driver job form in LINE (LIFF), when the shop has set it up */
+  /** The job form in LINE (LIFF), when the shop has set it up */
   formUrl?: string | null
 }
 
-/** Job to a driver: only "รับงาน". After that every reply carries the button of the next step. */
-export function driverTaskMessages(
+/** Job to a staff member: only "รับงาน". After that every reply carries the button of the next step. */
+export function jobTaskMessages(
   taskId: string,
   vars: { ผู้สั่ง: string; เรื่อง: string },
   overrides?: TemplateOverrides,
-  details?: DriverJobDetails,
+  details?: JobDetails,
 ): LineMessage[] {
   const text = renderTemplate('TASK_NEW', vars, overrides)
   if (details) {
@@ -274,7 +274,7 @@ export function driverTaskMessages(
   ]
 }
 
-/** A reply text with the one button of the driver's next step (label = the step name). */
+/** A reply text with the one button of the staff member's next step (label = the step name). */
 export function nextStepMessage(taskId: string, text: string, next: { key: string; label: string }): LineMessage {
   const label = shorten(next.label, LINE_LIMITS.actionLabelLength)
   return {

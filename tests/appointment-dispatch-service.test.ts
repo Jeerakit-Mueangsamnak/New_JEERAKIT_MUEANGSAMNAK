@@ -25,11 +25,11 @@ vi.mock('@/lib/db/rpc', async (orig) => {
     selectAllRows: vi.fn(async () => (db.row ? [db.row] : [])),
   }
 })
-vi.mock('@/app/actions/line', () => ({ sendDispatchToDriver: db.line, withdrawDriverTasks: db.withdraw, deleteAppointmentJob: db.del }))
+vi.mock('@/app/actions/line', () => ({ sendJobToStaff: db.line, withdrawJobTasks: db.withdraw, deleteAppointmentJob: db.del }))
 
 import { DbError } from '@/lib/db/rpc'
 import { APPOINTMENT_GUARD_MISSING, APPOINTMENT_MISSING, APPOINTMENT_STALE, updateAppointment } from '@/features/appointments/services/appointment-storage'
-import { deleteJob, dispatchToDriver, recordWorkOrderStep, unassignDriver } from '@/features/appointments/services/dispatch-service'
+import { deleteJob, dispatchToStaff, recordWorkOrderStep, unassignJobStaff } from '@/features/appointments/services/dispatch-service'
 import type { Appointment } from '@/lib/types/rental-pos'
 
 const ID = 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee'
@@ -38,11 +38,11 @@ const baseRow = () => ({
   related_entity_id: null, title: 'ส่งโต๊ะ · คุณมาลี', description: null, start_datetime: '2026-10-10T02:00:00Z',
   end_datetime: '2026-10-10T03:00:00Z', location: null, contact_name: 'คุณมาลี', contact_phone: null, assigned_user_id: null,
   priority: 'NORMAL', status: 'SCHEDULED', created_at: '2026-10-09T00:00:00Z', updated_at: '2026-10-10T01:00:00.123456+00:00',
-  work_order: { items: [], events: [{ id: 'e-1', stage: 'DISPATCH', status: 'DONE', by: 'เจ้าของ' }], driver: { id: 'D001', name: 'สมชาย' } },
+  work_order: { items: [], events: [{ id: 'e-1', stage: 'DISPATCH', status: 'DONE', by: 'เจ้าของ' }], staff: { id: '11111111-1111-4111-8111-111111111111', name: 'สมชาย' } },
 })
 const savedData = () => {
   const call = db.rpc.mock.calls.find(([fn]) => fn === 'appointment_save_guarded' || fn === 'appointment_save')
-  return call?.[1] as { p_data: { work_order: { events: Array<{ id: string; stage: string }>; driver?: { id: string } } }; p_expected_updated_at?: string }
+  return call?.[1] as { p_data: { work_order: { events: Array<{ id: string; stage: string }>; staff?: { id: string } } }; p_expected_updated_at?: string }
 }
 const screenCopy = (over: Partial<Appointment> = {}): Appointment => ({
   id: ID, title: 'ส่งโต๊ะ · คุณมาลี', customerName: 'คุณมาลี', date: '2026-10-10', startTime: '09:00',
@@ -67,13 +67,13 @@ describe('Appointment save: no silent create, no lost update', () => {
     expect(db.rpc).not.toHaveBeenCalled()
   })
 
-  it('saves with the server version, keeps saved steps and the driver the form does not edit', async () => {
+  it('saves with the server version, keeps saved steps and the staff member the form does not edit', async () => {
     await updateAppointment(screenCopy({ details: 'แก้รายละเอียด', events: [] }))
     const data = savedData()
     expect(db.rpc.mock.calls[0][0]).toBe('appointment_save_guarded')
     expect(data.p_expected_updated_at).toBe('2026-10-10T01:00:00.123456+00:00')
     expect(data.p_data.work_order.events.map((e) => e.id)).toEqual(['e-1'])
-    expect(data.p_data.work_order.driver).toEqual({ id: 'D001', name: 'สมชาย' })
+    expect(data.p_data.work_order.staff).toEqual({ id: '11111111-1111-4111-8111-111111111111', name: 'สมชาย' })
   })
 
   it('the database refusing a stale save shows the refresh message', async () => {
@@ -108,35 +108,35 @@ describe('Work-order steps and dispatch (separate from appointment details)', ()
     expect(db.rpc).not.toHaveBeenCalled()
   })
 
-  it('dispatch saves the driver code first, then sends to LINE; mock / failure is never shown as sent', async () => {
+  it('dispatch saves the staff member first, then sends to LINE; mock / failure is never shown as sent', async () => {
     db.line.mockResolvedValueOnce({ success: true, data: { task_id: 't', duplicate: false, status: 'PENDING', mode: 'mock' } })
-    const r = await dispatchToDriver(screenCopy(), { id: 'D002', name: 'สมศักดิ์', active: true }, 'แอดมิน')
-    expect(savedData().p_data.work_order.driver).toEqual({ id: 'D002', name: 'สมศักดิ์' })
-    expect(db.line).toHaveBeenCalledWith(expect.objectContaining({ appointmentId: ID, driverCode: 'D002' }))
+    const r = await dispatchToStaff(screenCopy(), { id: '22222222-2222-4222-8222-222222222222', name: 'สมศักดิ์' }, 'แอดมิน')
+    expect(savedData().p_data.work_order.staff).toEqual({ id: '22222222-2222-4222-8222-222222222222', name: 'สมศักดิ์' })
+    expect(db.line).toHaveBeenCalledWith(expect.objectContaining({ appointmentId: ID, staffId: '22222222-2222-4222-8222-222222222222' }))
     expect(r).toMatchObject({ lineSent: false, lineNote: expect.stringContaining('โหมดทดสอบ') })
 
     db.line.mockResolvedValueOnce({ success: false, error: 'ผู้รับยังไม่ได้ผูก LINE' })
-    expect(await dispatchToDriver(screenCopy(), { id: 'D002', name: 'สมศักดิ์', active: true })).toMatchObject({ lineSent: false, lineNote: 'ผู้รับยังไม่ได้ผูก LINE' })
+    expect(await dispatchToStaff(screenCopy(), { id: '22222222-2222-4222-8222-222222222222', name: 'สมศักดิ์' })).toMatchObject({ lineSent: false, lineNote: 'ผู้รับยังไม่ได้ผูก LINE' })
 
     db.line.mockResolvedValueOnce({ success: true, data: { task_id: 't', duplicate: false, status: 'SENT', mode: 'live' } })
-    expect(await dispatchToDriver(screenCopy(), { id: 'D002', name: 'สมศักดิ์', active: true })).toMatchObject({ lineSent: true })
+    expect(await dispatchToStaff(screenCopy(), { id: '22222222-2222-4222-8222-222222222222', name: 'สมศักดิ์' })).toMatchObject({ lineSent: true })
   })
 
-  it('dispatch withdraws any other driver after saving the new one; the notice result is reported, not claimed', async () => {
+  it('dispatch withdraws anyone else after saving the new staff member; the notice result is reported, not claimed', async () => {
     db.line.mockResolvedValueOnce({ success: true, data: { task_id: 't', duplicate: false, status: 'PENDING', mode: 'mock' } })
     db.withdraw.mockResolvedValueOnce({ success: true, data: { withdrawn: 1, queued: 1, unreachable: 0, sent: 0, mode: 'mock' } })
-    const r = await dispatchToDriver(screenCopy(), { id: 'D002', name: 'สมศักดิ์', active: true })
+    const r = await dispatchToStaff(screenCopy(), { id: '22222222-2222-4222-8222-222222222222', name: 'สมศักดิ์' })
     expect(db.withdraw).toHaveBeenCalledWith(expect.objectContaining({ appointmentId: ID, kind: 'REASSIGN' }))
-    expect(db.withdraw.mock.invocationCallOrder[0]).toBeGreaterThan(db.rpc.mock.invocationCallOrder[0]) // after the driver is saved
+    expect(db.withdraw.mock.invocationCallOrder[0]).toBeGreaterThan(db.rpc.mock.invocationCallOrder[0]) // after the staff member is saved
     expect(db.withdraw.mock.invocationCallOrder[0]).toBeLessThan(db.line.mock.invocationCallOrder[0]) // before the new job is sent
     expect(r.withdrawNote).toBe('ถอนสิทธิ์พนักงานคนเดิมแล้ว · LINE อยู่ในโหมดทดสอบ ยังไม่ได้ส่งจริง')
 
     db.line.mockResolvedValueOnce({ success: false, error: 'x' })
     db.withdraw.mockResolvedValueOnce({ success: true, data: { withdrawn: 0, queued: 0, unreachable: 0, sent: 0, mode: 'live' } })
-    expect((await dispatchToDriver(screenCopy(), { id: 'D002', name: 'สมศักดิ์', active: true })).withdrawNote).toBe('')
+    expect((await dispatchToStaff(screenCopy(), { id: '22222222-2222-4222-8222-222222222222', name: 'สมศักดิ์' })).withdrawNote).toBe('')
   })
 
-  it('details ยกเลิกงาน deletes the job; the driver notice is reported, not claimed', async () => {
+  it('details ยกเลิกงาน deletes the job; the staff notice is reported, not claimed', async () => {
     db.del.mockResolvedValueOnce({ success: true, data: { withdrawn: 1, queued: 1, unreachable: 0, sent: 1, mode: 'live' } })
     const r = await deleteJob(screenCopy())
     expect(db.del).toHaveBeenCalledWith({ appointmentId: ID, title: screenCopy().title })
@@ -147,9 +147,9 @@ describe('Work-order steps and dispatch (separate from appointment details)', ()
     expect(db.rpc).not.toHaveBeenCalled() // no bill, payment or stock RPC
   })
 
-  it('status ยกเลิกงาน takes the driver off (UNASSIGN); an unlinked driver is reported', async () => {
+  it('status ยกเลิกงาน takes the staff member off (UNASSIGN); an unlinked staff member is reported', async () => {
     db.withdraw.mockResolvedValueOnce({ success: true, data: { withdrawn: 1, queued: 0, unreachable: 1, sent: 0, mode: 'live' } })
-    const r = await unassignDriver(screenCopy())
+    const r = await unassignJobStaff(screenCopy())
     expect(db.withdraw).toHaveBeenLastCalledWith({ appointmentId: ID, kind: 'UNASSIGN', title: screenCopy().title })
     expect(r.lineOk).toBe(false)
     expect(r.note).toContain('โทรศัพท์')
@@ -160,7 +160,7 @@ describe('Work-order steps and dispatch (separate from appointment details)', ()
   it('never calls bill, payment or stock RPCs', async () => {
     db.line.mockResolvedValue({ success: false, error: 'x' })
     await recordWorkOrderStep(ID, { stage: 'ACCEPT' })
-    await dispatchToDriver(screenCopy(), { id: 'D001', name: 'สมชาย', active: true })
+    await dispatchToStaff(screenCopy(), { id: '11111111-1111-4111-8111-111111111111', name: 'สมชาย' })
     for (const [fn] of db.rpc.mock.calls) expect(fn).toMatch(/^appointment_save/)
   })
 })

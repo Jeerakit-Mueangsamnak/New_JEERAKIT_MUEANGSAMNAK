@@ -34,7 +34,7 @@ export interface LiffBindInput {
 export interface LiffBindResult {
   result: string
   name?: string
-  kind?: 'STAFF' | 'DRIVER' | 'CUSTOMER'
+  kind?: 'STAFF' | 'CUSTOMER'
   needs_review?: boolean
 }
 
@@ -51,8 +51,8 @@ async function call<T>(db: SupabaseClient, fn: string, args: Record<string, unkn
   return data as T
 }
 
-/** Driver job form (line_driver_job): the job as the driver's LINE may see it. */
-export interface LiffDriverJob {
+/** Job form (line_job_detail): the job as the staff member's LINE may see it. */
+export interface LiffJob {
   result: 'OK' | 'NOT_ASSIGNEE' | 'NOT_FOUND' | 'SUSPENDED'
   task?: { id: string; title: string; detail: string | null; status: 'SENT' | 'ACCEPTED' | 'DONE' | 'CANCELLED' }
   holds?: boolean
@@ -70,7 +70,7 @@ export interface LiffFinanceEntry {
   note: string | null
 }
 
-/** Private bucket of the driver's job photos (<task id>/<uuid>.<ext>). */
+/** Private bucket of the job photos staff send (<task id>/<uuid>.<ext>). */
 export const JOB_PHOTO_BUCKET = 'job-photos'
 /** Private bucket of the customers' slips (<bill id>/<uuid>.<ext>, owner 2026-11-25). */
 export const SLIP_BUCKET = 'payment-slips'
@@ -96,7 +96,7 @@ export function createSupabaseLineStore(db: SupabaseClient = createAdminClient()
   credentials(): Promise<{ channelSecret: string | null; accessToken: string | null }>
   shopProfile(): Promise<ShopProfile>
   liffBind(input: LiffBindInput): Promise<LiffBindResult>
-  driverJob(lineUserId: string, taskId: string): Promise<LiffDriverJob>
+  jobDetail(lineUserId: string, taskId: string): Promise<LiffJob>
   uploadJobPhoto(path: string, bytes: Uint8Array, contentType: string): Promise<void>
   removeJobPhotos(paths: string[]): Promise<void>
   payForm(lineUserId: string, billId: string): Promise<LiffPayForm>
@@ -194,14 +194,14 @@ export function createSupabaseLineStore(db: SupabaseClient = createAdminClient()
     teamRemindersDue: () => call<TeamReminderRow[]>(db, 'line_team_reminders_due', {}).then((rows) => rows ?? []),
 
     acceptOverdue: () =>
-      call<Array<{ task_id: string; contact_id: string; title: string; dedupe_key: string }>>(db, 'line_driver_accept_overdue', {}).then((rows) => rows ?? []),
+      call<Array<{ task_id: string; contact_id: string; title: string; dedupe_key: string }>>(db, 'line_job_accept_overdue', {}).then((rows) => rows ?? []),
 
     async jobProgress(taskId, stage, stageLabel) {
       const r = await call<{
         customer: { contact_id: string; name: string } | null
         appointment_id?: string
         title?: string
-        driver_name?: string
+        staff_name?: string
         dedupe_key?: string
       }>(db, 'line_task_progress', { p_task_id: taskId, p_stage: stage, p_stage_label: stageLabel })
       if (!r?.customer || !r.appointment_id || !r.dedupe_key) return
@@ -209,7 +209,7 @@ export function createSupabaseLineStore(db: SupabaseClient = createAdminClient()
       const messages = customerNoticeMessages(
         'CUSTOMER_JOB_STEP',
         stageLabel,
-        { ชื่อลูกค้า: r.customer.name || '-', เรื่อง: r.title || '-', ขั้นตอน: stageLabel, คนขับ: r.driver_name || '-', ชื่อร้าน: shop.shopName },
+        { ชื่อลูกค้า: r.customer.name || '-', เรื่อง: r.title || '-', ขั้นตอน: stageLabel, พนักงาน: r.staff_name || '-', ชื่อร้าน: shop.shopName },
         shop.templates,
         { chatUrl: lineOaMessageUrl(shop.lineId, ''), phone: shop.phone },
       )
@@ -227,7 +227,7 @@ export function createSupabaseLineStore(db: SupabaseClient = createAdminClient()
         p_is_friend: input.isFriend,
       }),
 
-    driverJob: (lineUserId, taskId) => call<LiffDriverJob>(db, 'line_driver_job', { p_line_user_id: lineUserId, p_task_id: taskId }),
+    jobDetail: (lineUserId, taskId) => call<LiffJob>(db, 'line_job_detail', { p_line_user_id: lineUserId, p_task_id: taskId }),
 
     async uploadJobPhoto(path, bytes, contentType) {
       const { error } = await db.storage.from(JOB_PHOTO_BUCKET).upload(path, bytes, { contentType, upsert: false })

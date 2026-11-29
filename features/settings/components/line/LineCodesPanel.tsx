@@ -11,9 +11,9 @@ import { useAutoRefresh } from '@/features/settings/hooks/useAutoRefresh'
 import { PILL_TONE, thaiDateTime, type PillTone } from '@/features/settings/components/line/line-people-model'
 
 /**
- * จัดการรหัสเชิญ (OWNER): the codes the shop made for a customer, a staff member or a driver, with the state each one is
+ * จัดการรหัสเชิญ (OWNER): the codes the shop made for a customer or a staff member, with the state each one is
  * in. The secret itself is never kept (the database keeps only its hash), so it is never listed; an open code can be
- * cancelled. New codes are made where the person is: the customer page, พนักงานร้าน, พนักงานส่งของ.
+ * cancelled. New codes are made where the person is: the customer page or พนักงานร้าน.
  */
 const STATE: Record<LineCodeRow['state'], { text: string; tone: PillTone }> = {
   OPEN: { text: 'ใช้ได้อยู่', tone: 'emerald' },
@@ -21,7 +21,7 @@ const STATE: Record<LineCodeRow['state'], { text: string; tone: PillTone }> = {
   REVOKED: { text: 'ยกเลิกแล้ว', tone: 'red' },
   EXPIRED: { text: 'หมดอายุ', tone: 'amber' },
 }
-const PURPOSE: Record<string, string> = { STAFF: 'พนักงาน', CUSTOMER: 'ลูกค้า', DRIVER: 'คนขับรถ' }
+const PURPOSE: Record<string, string> = { STAFF: 'พนักงาน', CUSTOMER: 'ลูกค้า' }
 
 export function LineCodesPanel({ tabs }: { tabs: ReactNode }) {
   const { showToast } = useToast()
@@ -71,7 +71,7 @@ export function LineCodesPanel({ tabs }: { tabs: ReactNode }) {
           <tbody className="divide-y divide-slate-100 dark:divide-slate-700">
             {rows.map((c) => (
               <tr key={c.id}>
-                <td className="px-3 py-2 font-semibold text-slate-900 dark:text-slate-100">{c.driver_code ? PURPOSE.DRIVER : (PURPOSE[c.purpose] ?? c.purpose)}</td>
+                <td className="px-3 py-2 font-semibold text-slate-900 dark:text-slate-100">{PURPOSE[c.purpose] ?? c.purpose}</td>
                 <td className="px-2 py-2 text-slate-800 dark:text-slate-200">{c.target || 'ยังไม่ทราบ'}</td>
                 <td className="px-2 py-2 tabular-nums text-slate-700 dark:text-slate-300">
                   {thaiDateTime(c.created_at)} · {c.created_by || 'ระบบ'}

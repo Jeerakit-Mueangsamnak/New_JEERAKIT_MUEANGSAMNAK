@@ -2,7 +2,7 @@ import { LINE_LIMITS } from './messages'
 import { type LineFlexMessage } from './types'
 
 /**
- * Flex cards the shop sends (driver job, next step, customer notices). One layout for all:
+ * Flex cards the shop sends (staff job, next step, customer notices). One layout for all:
  * title, optional text, label/value rows, buttons. Actions are postbacks, https links or tel:
  * (checked again by assertValidMessages and the database).
  */
@@ -34,7 +34,7 @@ export interface CardInput {
   text?: string
   rows?: FlexRow[]
   buttons?: FlexButton[]
-  /** buttons kept (the driver cards keep 4; a list of choices may ask for more) */
+  /** buttons kept (the job cards keep 4; a list of choices may ask for more) */
   maxButtons?: number
 }
 

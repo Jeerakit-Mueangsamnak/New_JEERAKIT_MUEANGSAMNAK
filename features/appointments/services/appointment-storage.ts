@@ -75,7 +75,8 @@ export interface AppointmentRow {
   work_order: {
     items?: Appointment['items']
     events?: Appointment['events']
-    driver?: { id?: string; name?: string }
+    /** the staff member the job was sent to (profile id + name, owner 2026-11-29) */
+    staff?: { id?: string; name?: string }
     type?: { id?: string; label?: string }
   } | null
   created_at: string
@@ -183,8 +184,8 @@ export function dbAppointmentToDomain(row: AppointmentRow, lookups?: { customers
     assigneeId: row.assigned_user_id || undefined,
     items: row.work_order?.items,
     events: row.work_order?.events,
-    driverId: row.work_order?.driver?.id || undefined,
-    driverName: row.work_order?.driver?.name || undefined,
+    jobStaffId: row.work_order?.staff?.id || undefined,
+    jobStaffName: row.work_order?.staff?.name || undefined,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   }
@@ -220,7 +221,7 @@ function editableFields(apt: Appointment): Record<string, unknown> {
     work_order: {
       items: apt.items ?? [],
       events: apt.events ?? [],
-      ...(apt.driverId ? { driver: { id: apt.driverId, name: apt.driverName || '' } } : {}),
+      ...(apt.jobStaffId ? { staff: { id: apt.jobStaffId, name: apt.jobStaffName || '' } } : {}),
       // Added type: the name the user chose (appointment_type keeps the base code); undefined clears an old one
       type: apt.appointmentTypeId && apt.appointmentTypeLabel ? { id: apt.appointmentTypeId, label: apt.appointmentTypeLabel } : undefined,
     },
@@ -282,7 +283,7 @@ export async function addAppointmentAndReturn(
 }
 
 export const APPOINTMENT_MISSING = 'ไม่พบนัดหมายนี้ในระบบ กรุณารีเฟรชรายการแล้วลองใหม่'
-export const APPOINTMENT_STALE = 'นัดหมายนี้ถูกแก้ไขจากอีกเครื่องหรือคนขับแล้ว กรุณารีเฟรชแล้วทำรายการอีกครั้ง'
+export const APPOINTMENT_STALE = 'นัดหมายนี้ถูกแก้ไขจากอีกเครื่องหรือจากพนักงานทาง LINE แล้ว กรุณารีเฟรชแล้วทำรายการอีกครั้ง'
 
 type WorkOrder = NonNullable<AppointmentRow['work_order']>
 type WorkOrderEvent = NonNullable<Appointment['events']>[number]

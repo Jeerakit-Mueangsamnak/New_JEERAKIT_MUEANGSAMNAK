@@ -5,7 +5,7 @@ import { createSupabaseLineStore } from '@/lib/line/supabase-store'
 
 /**
  * Scheduler round (call every ~2 minutes, e.g. Supabase pg_cron + pg_net): due-date scan,
- * staff notices to LINE, customer reminders on the Settings schedule, driver accept reminders,
+ * staff notices to LINE, customer reminders on the Settings schedule, job accept reminders,
  * then the outbox. Off unless the server has LINE_OUTBOX_CRON_SECRET (Bearer token). In mock
  * mode everything is queued but nothing is pushed.
  */

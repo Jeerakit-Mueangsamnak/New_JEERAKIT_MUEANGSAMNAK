@@ -1,14 +1,10 @@
 -- LINE full v1 (migration 20261022090000_line_full_v1): invite link + LIFF bind, notices to
--- LINE, customer reminders on a schedule and by hand, driver job progress, accept reminder,
+-- LINE, customer reminders on a schedule and by hand, staff job progress, accept reminder,
 -- flex messages, retry. Uses the harness of 00_setup.sql; server RPCs run as postgres (the
 -- server), like 50_line_security.sql. Store settings are put back at the end.
 \set ON_ERROR_STOP 1
 
 SELECT t.set('lf_policies_before', (SELECT policies::text FROM public.store_settings WHERE singleton));
-UPDATE public.store_settings
-   SET policies = COALESCE(policies, '{}'::jsonb) || jsonb_build_object('delivery_drivers', jsonb_build_array(
-       jsonb_build_object('id', 'D951', 'name', 'สมชาย ขับดี', 'active', true)))
- WHERE singleton;
 
 -- ---------------------------------------------------------------- invite + LIFF bind
 SELECT t.err('LF-INVITE', 'inviting needs an ACTIVE member (owner 2026-10-26: every ACTIVE member may; one waiting for approval may not)', 'pending',
@@ -52,10 +48,8 @@ SELECT t.check('LF-INVITE', 'customer with matching name and phone links, and wa
     t.v('lf_bind2')::jsonb ->> 'result' = 'LINKED_CUSTOMER' AND (t.v('lf_bind2')::jsonb ->> 'needs_review')::boolean, t.v('lf_bind2'));
 SELECT t.set('lf_cust_contact', (SELECT id::text FROM public.line_contacts WHERE customer_id = t.v('lf_cust')::uuid AND status = 'LINKED'));
 
-SELECT t.set('lf_drv_code', t.ok('LF-INVITE', 'owner invites the driver', 'owner',
-    $q$select public.line_invite_create('DRIVER', 'D951')$q$) ->> 'code');
-SELECT t.check('LF-INVITE', 'driver links through the invite',
-    public.line_liff_bind('U' || repeat('c', 31) || '1', 'Somchai', t.v('lf_drv_code'), 'สมชาย', NULL, NULL, true) ->> 'result' = 'LINKED_DRIVER');
+-- No drivers (owner 2026-11-29): an invite is for a staff member or a customer only
+SELECT t.err('LF-INVITE', 'a driver invite is refused', 'owner', $q$select public.line_invite_create('DRIVER', 'D951')$q$, 'INVALID_KIND');
 SELECT t.check('LF-INVITE', 'a typed 6-digit staff code still cannot use an invite path',
     public.line_link_code_consume('U' || repeat('a', 31) || '2', '123456') ->> 'result' IN ('INVALID', 'LOCKED'));
 
@@ -135,29 +129,29 @@ SELECT t.ok('LF-RETRY', 'owner sends a dead row again', 'owner',
 SELECT t.check('LF-RETRY', 'row is pending again with attempts reset',
     (SELECT status = 'PENDING' AND attempts = 0 FROM public.line_deliveries WHERE id = (t.v('lf_m1')::jsonb ->> 'delivery_id')::uuid));
 
--- ---------------------------------------------------------------- driver progress + accept reminder
+-- ---------------------------------------------------------------- staff job progress + accept reminder
 UPDATE public.appointments
-   SET work_order = jsonb_build_object('driver', jsonb_build_object('id', 'D951', 'name', 'สมชาย ขับดี'),
+   SET work_order = jsonb_build_object('staff', jsonb_build_object('id', t.u('cashier'), 'name', 'Cashier'),
        'events', jsonb_build_array(jsonb_build_object('id', gen_random_uuid(), 'stage', 'DISPATCH', 'status', 'DONE', 'timestamp', now())))
  WHERE id = t.v('lf_apt')::uuid;
 SELECT t.set('lf_task', gen_random_uuid()::text);
-SELECT t.ok('LF-JOB', 'job sent to the driver', 'owner', format(
-    $q$select public.line_task_create_driver(%L::uuid, 'D951', 'ส่งชุดโต๊ะ', NULL, %L::uuid, %L::jsonb, 'lf-task-0001')$q$,
-    t.v('lf_task'), t.v('lf_apt'), jsonb_build_array(jsonb_build_object('type', 'text', 'text', 'งาน ' || t.v('lf_task')))));
+SELECT t.ok('LF-JOB', 'job sent to the staff member', 'owner', format(
+    $q$select public.line_task_create_job(%L::uuid, %L::uuid, 'ส่งชุดโต๊ะ', NULL, %L::uuid, %L::jsonb, 'lf-task-0001')$q$,
+    t.v('lf_task'), t.u('cashier'), t.v('lf_apt'), jsonb_build_array(jsonb_build_object('type', 'text', 'text', 'งาน ' || t.v('lf_task')))));
 UPDATE public.line_tasks SET created_at = now() - interval '5 minutes' WHERE id = t.v('lf_task')::uuid;
-SELECT t.set('lf_late', (SELECT row_to_json(r)::text FROM public.line_driver_accept_overdue() r WHERE r.task_id = t.v('lf_task')::uuid));
+SELECT t.set('lf_late', (SELECT row_to_json(r)::text FROM public.line_job_accept_overdue() r WHERE r.task_id = t.v('lf_task')::uuid));
 SELECT t.check('LF-JOB', 'a job not accepted in time is returned for a reminder and the shop is told',
     t.v('lf_late') IS NOT NULL AND EXISTS (SELECT 1 FROM public.notifications WHERE event_key = 'ACCEPT_LATE:' || t.v('lf_task')), t.v('lf_late'));
 SELECT public.line_outbox_enqueue_server((t.v('lf_late')::jsonb ->> 'contact_id')::uuid, 'TASK', t.v('lf_task')::uuid, t.v('lf_task')::uuid,
-    'DRIVER_ACCEPT_REMINDER', '[{"type":"text","text":"รับงานด้วย"}]'::jsonb, t.v('lf_late')::jsonb ->> 'dedupe_key');
+    'JOB_ACCEPT_REMINDER', '[{"type":"text","text":"รับงานด้วย"}]'::jsonb, t.v('lf_late')::jsonb ->> 'dedupe_key');
 SELECT t.check('LF-JOB', 'the accept reminder goes once',
-    NOT EXISTS (SELECT 1 FROM public.line_driver_accept_overdue() r WHERE r.task_id = t.v('lf_task')::uuid));
-SELECT t.check('LF-JOB', 'driver presses รับงาน',
-    public.line_task_postback('U' || repeat('c', 31) || '1', t.v('lf_task')::uuid, 'ACCEPT') ->> 'result' = 'ACCEPTED');
+    NOT EXISTS (SELECT 1 FROM public.line_job_accept_overdue() r WHERE r.task_id = t.v('lf_task')::uuid));
+SELECT t.check('LF-JOB', 'the staff member presses รับงาน',
+    public.line_task_postback('U' || repeat('a', 31) || '1', t.v('lf_task')::uuid, 'ACCEPT') ->> 'result' = 'ACCEPTED');
 SELECT t.set('lf_prog', public.line_task_progress(t.v('lf_task')::uuid, 'ACCEPT', 'รับงาน')::text);
 SELECT t.check('LF-JOB', 'progress names the customer when the step is switched on',
     t.v('lf_prog')::jsonb -> 'customer' ->> 'contact_id' = t.v('lf_cust_contact')
-    AND t.v('lf_prog')::jsonb ->> 'driver_name' = 'สมชาย ขับดี', t.v('lf_prog'));
+    AND t.v('lf_prog')::jsonb ->> 'staff_name' = 'Cashier', t.v('lf_prog'));
 SELECT t.check('LF-JOB', 'the shop gets an in-app notice of the step',
     EXISTS (SELECT 1 FROM public.notifications WHERE event_key = 'JOB_STEP:' || t.v('lf_task') || ':ACCEPT' AND recipient_menu = 'appointments'));
 SELECT t.check('LF-JOB', 'a step that is switched off tells only the shop',

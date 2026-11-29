@@ -9,9 +9,9 @@ import { shrinkPhoto } from '@/lib/line/shrink-photo'
 import { currentRunEvents, stagesForType } from '@/lib/work-order-stages'
 
 /**
- * Driver job form inside LINE (owner 2026-11-13), from the "เปิดฟอร์มงาน" button of the job card:
+ * Job form inside LINE (owner 2026-11-13), from the "เปิดฟอร์มงาน" button of the job card:
  * https://liff.line.me/<id>/job?task=<task id>. Shows the job, its items and steps; รับงาน, then each
- * next step with a note and up to 3 photos. The server checks the LINE token and the driver.
+ * next step with a note and up to 3 photos. The server checks the LINE token and the staff member.
  */
 
 interface Job {
@@ -115,7 +115,7 @@ export default function LiffJobPage() {
       <header className="bg-[#06C755] text-white px-4 py-3">
         <h1 className="text-base font-black leading-6">{job.task.title}</h1>
         <p className="text-xs font-bold opacity-90">
-          {job.task.status === 'CANCELLED' || !job.holds ? 'งานนี้ถูกยกเลิกหรือเปลี่ยนคนขับแล้ว' : job.task.status === 'SENT' ? 'รอรับงาน' : next ? `ขั้นถัดไป: ${next.label}` : 'งานเสร็จแล้ว'}
+          {job.task.status === 'CANCELLED' || !job.holds ? 'งานนี้ถูกยกเลิกหรือเปลี่ยนผู้รับผิดชอบแล้ว' : job.task.status === 'SENT' ? 'รอรับงาน' : next ? `ขั้นถัดไป: ${next.label}` : 'งานเสร็จแล้ว'}
         </p>
       </header>
 

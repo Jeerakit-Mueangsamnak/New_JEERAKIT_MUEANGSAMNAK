@@ -154,7 +154,7 @@ async function loadAllBusinessDataOnce(opts: { scanNotices?: boolean }): Promise
     loadOrEmpty('customers', fetchCustomersFromSupabase, setCachedCustomers),
     loadOrEmpty('bills', () => fetchBillsFromSupabase(true)),
     // Quotations and appointments are read by the pages that show them (audit 2026-11-12: not at app start):
-    // quotations, customers, POS, reports, appointments, dashboard, drivers.
+    // quotations, customers, POS, reports, appointments, dashboard.
     // Money rows are read by the screens that show them (owner 2026-11-20): statement, reports, dashboard, customers.
     loadOrEmpty('notifications', fetchNotificationsFromSupabase, setCachedNotifications),
   ])

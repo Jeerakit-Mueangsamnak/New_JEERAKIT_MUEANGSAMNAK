@@ -42,8 +42,8 @@ const TEMPLATE_LABEL: Record<string, string> = {
   ...Object.fromEntries(LINE_EDITABLE_TEMPLATES.map((t) => [t.key, t.label])),
   BILL_MESSAGE: 'ส่งบิล',
   TEST: 'ทดสอบ',
-  TASK_WITHDRAWN: 'ถอนงานคนขับ',
-  TASK_CANCELLED: 'ยกเลิกงานคนขับ',
+  TASK_WITHDRAWN: 'ถอนงานพนักงาน',
+  TASK_CANCELLED: 'ยกเลิกงานพนักงาน',
 }
 
 interface Delivery {

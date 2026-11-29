@@ -21,7 +21,7 @@ import { logger } from '@/lib/utils/logger'
 import { JobSummaryCard } from '@/features/appointments/components/JobSummaryCard'
 import { JobPhotoThumbs } from '@/features/appointments/components/JobPhotoThumbs'
 import { AppointmentForm } from '@/features/appointments/components/AddAppointmentModal'
-import { deleteJob, fetchDriverTaskState, unassignDriver, type DriverTaskState, type DispatchOutcome } from '@/features/appointments/services/dispatch-service'
+import { deleteJob, fetchJobTaskState, unassignJobStaff, type JobTaskState, type DispatchOutcome } from '@/features/appointments/services/dispatch-service'
 import { AppointmentDispatchModal } from '@/features/appointments/components/AppointmentDispatchModal'
 import { currentRunEvents, stagesForType } from '@/lib/work-order-stages'
 
@@ -105,7 +105,7 @@ export default function AppointmentsPage() {
 
   const [updatingStatusId, setUpdatingStatusId] = useState<string | null>(null)
   // Cancel (reason) / close job: confirmed inside the panel (no second dialog)
-  // DELETE = ยกเลิกงาน on the details (job deleted) · UNASSIGN = ยกเลิกงาน on the status tab (driver taken off) · COMPLETED = ปิดงาน
+  // DELETE = ยกเลิกงาน on the details (job deleted) · UNASSIGN = ยกเลิกงาน on the status tab (staff member taken off) · COMPLETED = ปิดงาน
   const [reasonStatus, setReasonStatus] = useState<'DELETE' | 'UNASSIGN' | 'COMPLETED' | null>(null)
   const [reasonText, setReasonText] = useState('')
   const [aptHistory, setAptHistory] = useState<AppointmentHistoryEntry[]>([])
@@ -113,7 +113,7 @@ export default function AppointmentsPage() {
   // The one dispatch dialog (สั่งงาน)
   const [orderApt, setOrderApt] = useState<Appointment | null>(null)
 
-  const [driverTask, setDriverTask] = useState<DriverTaskState | null>(null)
+  const [jobTask, setJobTask] = useState<JobTaskState | null>(null)
 
   const openDetail = (id: string, tab: 'DETAIL' | 'STATUS' = 'DETAIL') => {
     setPanel({ kind: 'detail', aptId: id })
@@ -125,11 +125,11 @@ export default function AppointmentsPage() {
     setReasonStatus(null)
   }
 
-  const handleDispatchComplete = (updated: Appointment[], outcome: DispatchOutcome, driver: { name: string; phone?: string }) => {
+  const handleDispatchComplete = (updated: Appointment[], outcome: DispatchOutcome, staff: { name: string }) => {
     setAppointments(updated)
     showToast(
-      outcome.lineSent ? 'สั่งงานและส่งเข้า LINE คนขับแล้ว' : 'บันทึกการสั่งงานแล้ว',
-      outcome.lineSent ? driver.name : `${driver.name} · ยังไม่ได้ส่งทาง LINE (${outcome.lineNote})${driver.phone ? ` แจ้งทางโทร ${driver.phone}` : ''}`,
+      outcome.lineSent ? 'สั่งงานและส่งเข้า LINE พนักงานแล้ว' : 'บันทึกการสั่งงานแล้ว',
+      outcome.lineSent ? staff.name : `${staff.name} · ยังไม่ได้ส่งทาง LINE (${outcome.lineNote})`,
       'SUCCESS'
     )
     if (outcome.withdrawNote) showToast('ถอนงานพนักงานคนเดิม', outcome.withdrawNote, 'INFO')
@@ -173,7 +173,7 @@ export default function AppointmentsPage() {
   const historyKey = panelApt ? `${panelApt.status}|${panelApt.date} ${panelApt.startTime}|${panelApt.events?.length ?? 0}` : ''
   useEffect(() => {
     setAptHistory([])
-    setDriverTask(null)
+    setJobTask(null)
     if (!historyAptId || process.env.NODE_ENV === 'test') return
     let cancelled = false
     fetchAppointmentHistory(historyAptId)
@@ -181,9 +181,9 @@ export default function AppointmentsPage() {
         if (!cancelled) setAptHistory(rows)
       })
       .catch((err) => logger.error('Failed to load appointment history:', err))
-    // LINE side of the job (read only): sent / driver accepted / driver reported done
-    fetchDriverTaskState(historyAptId).then((t) => {
-      if (!cancelled) setDriverTask(t)
+    // LINE side of the job (read only): sent / staff accepted / staff reported done
+    fetchJobTaskState(historyAptId).then((t) => {
+      if (!cancelled) setJobTask(t)
     })
     return () => {
       cancelled = true
@@ -231,7 +231,7 @@ export default function AppointmentsPage() {
     const deleting = reasonStatus === 'DELETE'
     setUpdatingStatusId(job.id)
     try {
-      const r = deleting ? await deleteJob(job) : await unassignDriver(job)
+      const r = deleting ? await deleteJob(job) : await unassignJobStaff(job)
       setAppointments(r.appointments)
       showToast(deleting ? 'ลบงานแล้ว' : 'ถอนงานจากพนักงานแล้ว', deleting ? job.title : 'สั่งงานให้พนักงานคนใหม่ได้', 'SUCCESS')
       if (r.note) showToast('แจ้งพนักงานทาง LINE', r.note, r.lineOk ? 'INFO' : 'ERROR')
@@ -337,7 +337,7 @@ export default function AppointmentsPage() {
                     <p className="font-bold text-slate-900 dark:text-slate-100 truncate" title={apt.title}>{apt.title}</p>
                     <p className="text-[11px] text-slate-600 dark:text-slate-400 truncate">{apt.customerName || '-'}</p>
                   </td>
-                  <td className="px-2 whitespace-nowrap">{apt.driverName || '-'}</td>
+                  <td className="px-2 whitespace-nowrap">{apt.jobStaffName || '-'}</td>
                   <td className="px-2 text-center whitespace-nowrap">
                     <span className={`px-2 py-0.5 rounded-full font-bold text-[10px] inline-block ${statusMeta.badge}`}>{statusMeta.label}</span>
                   </td>
@@ -533,12 +533,12 @@ export default function AppointmentsPage() {
                     </div>
                   )
                   const btn = `${COMMAND_BUTTON_SIZE_CLASSES} flex items-center cursor-pointer border disabled:opacity-50 disabled:cursor-not-allowed`
-                  // ยกเลิกงาน: details = delete the job · status tab = take the driver off (only while dispatched)
+                  // ยกเลิกงาน: details = delete the job · status tab = take the staff member off (only while dispatched)
                   const cancelBtn = (kind: 'DELETE' | 'UNASSIGN') => (
                     <button
                       type="button"
-                      disabled={kind === 'UNASSIGN' && !panelApt.driverId}
-                      title={kind === 'UNASSIGN' && !panelApt.driverId ? 'ยังไม่ได้สั่งงานให้พนักงาน' : undefined}
+                      disabled={kind === 'UNASSIGN' && !panelApt.jobStaffId}
+                      title={kind === 'UNASSIGN' && !panelApt.jobStaffId ? 'ยังไม่ได้สั่งงานให้พนักงาน' : undefined}
                       onClick={() => {
                         setReasonText('')
                         setReasonStatus(kind)
@@ -664,14 +664,14 @@ export default function AppointmentsPage() {
                   return (
                     <>
                       <AppModalBody className="space-y-3">
-                        {panelApt.driverName && (
+                        {panelApt.jobStaffName && (
                           <div className="px-1 text-slate-600 dark:text-slate-400 space-y-0.5">
                             <p className="truncate">
-                              ผู้รับผิดชอบ: {panelApt.driverName} ({panelApt.driverId})
+                              ผู้รับผิดชอบ: {panelApt.jobStaffName}
                             </p>
-                            {driverTask && driverTask.driverCode === panelApt.driverId && (
-                              <p className="truncate" data-testid="driver-line-state">
-                                LINE: {driverTask.label}
+                            {jobTask && jobTask.staffId === panelApt.jobStaffId && (
+                              <p className="truncate" data-testid="job-line-state">
+                                LINE: {jobTask.label}
                               </p>
                             )}
                           </div>

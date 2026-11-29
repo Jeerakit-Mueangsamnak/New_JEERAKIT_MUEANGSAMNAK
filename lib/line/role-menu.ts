@@ -5,7 +5,7 @@ import { type LineMessage } from './types'
 /**
  * The buttons of the chat menus by role (owner 2026-11-26, line.html "Dynamic Rich Menu"):
  *   customer: ดูบิล / ยอดค้าง · ชำระเงิน / แนบสลิป · แจ้งนัดส่งคืนสินค้า · ติดต่อเจ้าหน้าที่
- *   staff and driver: คิวส่งของ / รับคืนวันนี้ · ถ่ายรูปส่งมอบสินค้า · เช็กสต็อกสินค้าว่าง · อัปเดตปิดงาน
+ *   staff: คิวส่งของ / รับคืนวันนี้ · ถ่ายรูปส่งมอบสินค้า · เช็กสต็อกสินค้าว่าง · อัปเดตปิดงาน
  *   owner: สรุปยอดรายรับวันนี้ · สั่งงานด่วนพนักงาน · ตรวจสลิปโอนเงิน · อนุมัติลูกค้าใหม่
  * A press is a postback (`kind=menu&a=…`). What it may show is decided by the database from the LINE user id and what
  * the shop confirmed (a press from anyone else gets MENU_NOT_ALLOWED). Approving slips and new customers stays in the
@@ -63,7 +63,7 @@ export interface MenuStaffJobs {
   result: 'OK' | 'NOT_ALLOWED'
   date?: string
   queue?: Array<{ id: string; type: string; title: string; start: string; status: string; place: string | null; contact: string | null; phone: string | null; bill_no: string | null }>
-  tasks?: Array<{ id: string; title: string; status: string; appointment_id: string | null; driver: boolean; bill_no: string | null }>
+  tasks?: Array<{ id: string; title: string; status: string; appointment_id: string | null; job: boolean; bill_no: string | null }>
 }
 export interface MenuStock {
   result: 'OK' | 'NOT_ALLOWED' | 'NOT_FOUND'
@@ -185,8 +185,8 @@ export function closeTasksMessages(r: MenuStaffJobs, ctx: MenuContext): LineMess
         { label: 'สถานะ', value: t.status === 'SENT' ? 'ยังไม่รับงาน' : t.status === 'ISSUE' ? 'มีปัญหา' : 'รับงานแล้ว' },
         { label: 'บิล', value: t.bill_no ?? '' },
       ],
-      // a driver's job goes step by step: its form has the steps
-      buttons: t.driver && t.status !== 'SENT' && ctx.jobUrl(t.id) ? [{ label: 'เปิดฟอร์มงาน', uri: ctx.jobUrl(t.id) as string, primary: true }] : [button],
+      // a job (สั่งงาน of an appointment) goes step by step: its form has the steps
+      buttons: t.job && t.status !== 'SENT' && ctx.jobUrl(t.id) ? [{ label: 'เปิดฟอร์มงาน', uri: ctx.jobUrl(t.id) as string, primary: true }] : [button],
     })
   })
   return [carouselMessage('งานที่ยังไม่ปิด', bubbles)]
@@ -195,7 +195,7 @@ export function closeTasksMessages(r: MenuStaffJobs, ctx: MenuContext): LineMess
 /** ถ่ายรูปส่งมอบสินค้า: the job form (where the photos go) of each open job; needs LIFF. */
 export function photoMessages(r: MenuStaffJobs, ctx: MenuContext): LineMessage[] {
   if (r.result !== 'OK') return notAllowed(ctx)
-  const jobs = (r.tasks ?? []).filter((t) => t.driver && t.status !== 'SENT')
+  const jobs = (r.tasks ?? []).filter((t) => t.job && t.status !== 'SENT')
   if (jobs.length === 0) return [{ type: 'text', text: 'ไม่มีงานส่งของที่รับไว้ กด "รับงาน" ในข้อความงานก่อน แล้วจึงถ่ายรูปส่งมอบ' }]
   if (!ctx.jobUrl(jobs[0].id)) return [{ type: 'text', text: 'ฟอร์มถ่ายรูปใน LINE ยังไม่ได้ตั้งค่า กรุณาแจ้งเจ้าของร้าน' }]
   const bubbles = jobs.map((t) =>

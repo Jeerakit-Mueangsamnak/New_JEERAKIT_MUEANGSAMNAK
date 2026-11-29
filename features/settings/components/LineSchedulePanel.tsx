@@ -24,7 +24,7 @@ import {
 } from '@/lib/line/config'
 
 /**
- * LINE › ตั้งค่า › เตือนลูกค้า: customer reminder schedule, which driver steps the customer
+ * LINE › ตั้งค่า › เตือนลูกค้า: customer reminder schedule, which job steps the customer
  * hears about, and the timing options. Everything is rendered from lib/line/config.ts and
  * saved in policies.line (the section draft, saved with the page's บันทึก button).
  */
@@ -52,7 +52,7 @@ export function LineSchedulePanel({ config, setConfig }: Props) {
       <LineReminderRulesCard config={config} setConfig={setConfig} policyKey="reminders" title="ตารางเตือนลูกค้าทาง LINE" />
 
       <div className="space-y-4 min-w-0">
-        <SettingsRowsCard title="แจ้งลูกค้าเมื่อคนขับกดขั้นตอนงาน" icon={Route}>
+        <SettingsRowsCard title="แจ้งลูกค้าเมื่อพนักงานกดขั้นตอนงาน" icon={Route}>
           {LINE_CUSTOMER_STAGES.map((st) => (
             <SettingsRow key={st.key} label={st.label}>
               <SettingsSwitch

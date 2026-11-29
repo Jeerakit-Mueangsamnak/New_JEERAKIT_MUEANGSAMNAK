@@ -2,7 +2,7 @@
 
 import { createClient as createServerSupabase } from '@/lib/supabase/server'
 import { assertValidMessages, LineMessageError } from '@/lib/line/messages'
-import { driverTaskMessages, taskMessages, textMessage, withTemplateCards } from '@/lib/line/templates'
+import { jobTaskMessages, taskMessages, textMessage, withTemplateCards } from '@/lib/line/templates'
 import { liffUrl } from '@/lib/line/liff-links'
 import { type LineMessage } from '@/lib/line/types'
 import { processOutbox } from '@/lib/line/outbox'
@@ -52,9 +52,7 @@ const ERRORS: Array<[RegExp, string]> = [
   [/^LINE_TASK_CLOSED/, 'งานนี้ปิดไปแล้ว'],
   [/^LINE_TASK_NOT_FOUND/, 'ไม่พบงานนี้'],
   [/^MEMBER_NOT_ACTIVE/, 'พนักงานคนนี้ยังไม่ได้รับอนุมัติหรือถูกระงับ'],
-  [/^DRIVER_NOT_ACTIVE/, 'คนขับคนนี้ถูกปิดหรือไม่มีในรายชื่อคนขับ'],
-  [/^DRIVER_NOT_DISPATCHED/, 'นัดหมายนี้สั่งงานให้คนขับคนอื่นแล้ว กรุณารีเฟรช'],
-  [/^LINE_DRIVER_ALREADY_LINKED/, 'คนขับคนนี้ผูก LINE แล้ว'],
+  [/^STAFF_NOT_DISPATCHED/, 'นัดหมายนี้สั่งงานให้พนักงานคนอื่นแล้ว กรุณารีเฟรช'],
   [/^APPOINTMENT_NOT_EDITABLE/, 'นัดหมายนี้ปิดไปแล้วหรือไม่พบในระบบ'],
   [/^APPOINTMENT_NOT_FOUND/, 'ไม่พบงานนี้ในระบบ อาจถูกลบไปแล้ว กรุณารีเฟรช'],
   [/^APPOINTMENT_NOT_DISPATCHED/, 'งานนี้ยังไม่ได้สั่งงานให้พนักงาน'],
@@ -364,26 +362,17 @@ export async function createLineTask(input: {
   return created
 }
 
-const DRIVER_CODE = /^D\d{3,6}$/
-
-/**
- * Driver link (OWNER). Drivers do not sign in: the OWNER makes a single-use code for one driver
- * code and the driver sends it from their own LINE in the shop chat (QR / link like customers).
- */
-export async function createDriverLineLinkCode(driverCode: string) {
-  if (!DRIVER_CODE.test(driverCode || '')) return bad('ไม่พบคนขับ')
-  const r = await callRpc<{ code: string; expires_at: string }>('line_link_code_create_driver', { p_driver_code: driverCode })
-  if (!r.success || !r.data) return r as LineActionResult<never>
-  const supabase = await createServerSupabase()
-  const { data: shop } = await supabase.from('store_settings').select(SHOP_LINE_ID_COLUMN).eq('singleton', true).maybeSingle()
-  const lineId = (shop as ShopLineId | null)?.line_id ?? undefined
-  return {
-    success: true,
-    data: { code: r.data.code, expires_at: r.data.expires_at, oaUrl: lineOaMessageUrl(lineId, r.data.code) },
-  } as LineActionResult<{ code: string; expires_at: string; oaUrl: string | null }>
+export interface JobStaff {
+  id: string
+  name: string
 }
 
-export interface DriverDispatchResult {
+/** Staff a job can be sent to (สั่งงาน): active, not the owner, LINE linked and reachable (owner 2026-11-29). */
+export async function listJobStaff() {
+  return callRpc<JobStaff[]>('line_job_staff_list', {})
+}
+
+export interface JobDispatchResult {
   task_id: string
   duplicate: boolean
   /** line_deliveries.status: SENT only after LINE answered OK */
@@ -392,19 +381,19 @@ export interface DriverDispatchResult {
 }
 
 /**
- * Staff job to a driver over LINE (separate from customer bill messages). The appointment must
- * already be dispatched to this driver (saved first in the POS); the database checks that, the
- * driver's link and the caller's appointments menu. One key per dispatch, so a retry sends once.
+ * A job to a staff member's own LINE (separate from customer bill messages). The appointment must
+ * already be dispatched to this staff member (saved first in the POS); the database checks that,
+ * their LINE link and the caller's appointments menu. One key per dispatch, so a retry sends once.
  */
-export async function sendDispatchToDriver(input: {
+export async function sendJobToStaff(input: {
   appointmentId: string
-  driverCode: string
+  staffId: string
   title: string
   detail?: string
   idempotencyKey: string
-}): Promise<LineActionResult<DriverDispatchResult>> {
+}): Promise<LineActionResult<JobDispatchResult>> {
   if (!input || !UUID.test(input.appointmentId || '')) return bad('ไม่พบนัดหมายอ้างอิง')
-  if (!DRIVER_CODE.test(input.driverCode || '')) return bad('ไม่พบคนขับ')
+  if (!UUID.test(input.staffId || '')) return bad('ไม่พบพนักงาน')
   const title = (input.title ?? '').trim().slice(0, 200)
   if (!title) return bad('กรุณาระบุเรื่อง (ไม่เกิน 200 ตัวอักษร)')
   if (!KEY.test(input.idempotencyKey || '')) return bad('คำขอไม่สมบูรณ์ กรุณาลองใหม่')
@@ -427,7 +416,7 @@ export async function sendDispatchToDriver(input: {
     | null
     | undefined
   const taskId = crypto.randomUUID()
-  // The job card shows what the driver needs from the appointment (empty values are left out).
+  // The job card shows what the staff member needs from the appointment (empty values are left out).
   const details = apt
     ? {
         when: apt.start_datetime ? formatThaiDate(apt.start_datetime as string, true) : '',
@@ -440,13 +429,13 @@ export async function sendDispatchToDriver(input: {
     : undefined
   let messages: LineMessage[]
   try {
-    messages = driverTaskMessages(taskId, { ผู้สั่ง: me?.display_name || me?.username || 'ร้าน', เรื่อง: title }, templates, details)
+    messages = jobTaskMessages(taskId, { ผู้สั่ง: me?.display_name || me?.username || 'ร้าน', เรื่อง: title }, templates, details)
   } catch (error) {
     return bad(error instanceof LineMessageError ? 'ข้อความไม่ถูกต้องหรือยาวเกินกำหนด' : 'ทำรายการ LINE ไม่สำเร็จ')
   }
-  const created = await callRpc<{ task_id: string; duplicate: boolean }>('line_task_create_driver', {
+  const created = await callRpc<{ task_id: string; duplicate: boolean }>('line_task_create_job', {
     p_task_id: taskId,
-    p_driver_code: input.driverCode,
+    p_staff_id: input.staffId,
     p_title: title,
     p_detail: input.detail?.trim().slice(0, 2000) || null,
     p_appointment_id: input.appointmentId,
@@ -459,18 +448,18 @@ export async function sendDispatchToDriver(input: {
 }
 
 export interface WithdrawResult {
-  /** open LINE jobs of drivers who no longer hold the appointment, now cancelled */
+  /** open LINE jobs of staff who no longer hold the appointment, now cancelled */
   withdrawn: number
-  /** notices queued to those drivers' LINE */
+  /** notices queued to those staff members' LINE */
   queued: number
-  /** drivers whose LINE is not linked or blocked the shop: not told on LINE */
+  /** staff whose LINE is not linked or blocked the shop: not told on LINE */
   unreachable: number
   /** notices LINE answered OK for (live mode only) */
   sent: number
   mode: 'mock' | 'live'
 }
 
-/** The notice to a driver who loses the job (Settings › LINE texts when the OWNER changed them). */
+/** The notice to a staff member who loses the job (Settings › LINE texts when the OWNER changed them). */
 async function withdrawMessages(kind: 'WITHDRAWN' | 'CANCELLED', title: string, reason?: string): Promise<LineMessage[] | null> {
   const supabase = await createServerSupabase()
   const { data: shop } = await supabase.from('store_settings').select(SHOP_LINE_TEMPLATES_COLUMN).eq('singleton', true).maybeSingle()
@@ -509,13 +498,13 @@ async function pushWithdrawNotices(taskFilter: { appointmentId: string } | { tas
 }
 
 /**
- * Withdraw (ถอนงาน): REASSIGN after the job was dispatched to another driver, UNASSIGN when the
- * shop takes the driver off the job (status tab ยกเลิกงาน: the job stays and can be dispatched
- * again), CANCEL after an appointment cancelled by status. The database cancels the open LINE
- * jobs of every driver who no longer holds the job (their buttons stop working) and queues the
+ * Withdraw (ถอนงาน): REASSIGN after the job was dispatched to another staff member, UNASSIGN when
+ * the shop takes the staff member off the job (status tab ยกเลิกงาน: the job stays and can be
+ * dispatched again), CANCEL after an appointment cancelled by status. The database cancels the open
+ * LINE jobs of everyone who no longer holds the job (their buttons stop working) and queues the
  * notice to each of them once.
  */
-export async function withdrawDriverTasks(input: {
+export async function withdrawJobTasks(input: {
   appointmentId: string
   kind: 'REASSIGN' | 'UNASSIGN' | 'CANCEL'
   title: string
@@ -525,7 +514,7 @@ export async function withdrawDriverTasks(input: {
   if (!['REASSIGN', 'UNASSIGN', 'CANCEL'].includes(input.kind)) return bad('คำขอไม่สมบูรณ์ กรุณาลองใหม่')
   const messages = await withdrawMessages(input.kind === 'CANCEL' ? 'CANCELLED' : 'WITHDRAWN', input.title, input.reason)
   if (!messages) return bad('ข้อความไม่ถูกต้องหรือยาวเกินกำหนด')
-  const r = await callRpc<{ withdrawn: number; queued: number; unreachable: number }>('line_driver_tasks_withdraw', {
+  const r = await callRpc<{ withdrawn: number; queued: number; unreachable: number }>('line_job_tasks_withdraw', {
     p_appointment_id: input.appointmentId,
     p_kind: input.kind,
     p_messages: messages,
@@ -537,20 +526,20 @@ export async function withdrawDriverTasks(input: {
 
 /**
  * ยกเลิกงาน on the job details: the job is deleted from the database (appointment_delete). Its
- * driver's open LINE job is cancelled and the driver told first; a job with a delivery note of a
- * bill is refused by the database. Customers, bills, payments and stock are not touched.
+ * staff member's open LINE job is cancelled and they are told first; a job with a delivery note of
+ * a bill is refused by the database. Customers, bills, payments and stock are not touched.
  */
 export async function deleteAppointmentJob(input: { appointmentId: string; title: string }): Promise<LineActionResult<WithdrawResult>> {
   if (!input || !UUID.test(input.appointmentId || '')) return bad('ไม่พบนัดหมายอ้างอิง')
   const messages = await withdrawMessages('CANCELLED', input.title, 'ร้านยกเลิกงาน')
   if (!messages) return bad('ข้อความไม่ถูกต้องหรือยาวเกินกำหนด')
-  // the job is gone after the call: remember its open driver tasks to count the notices sent
+  // the job is gone after the call: remember its open job tasks to count the notices sent
   const supabase = await createServerSupabase()
   const { data: open } = await supabase
     .from('line_tasks')
     .select('id')
     .eq('appointment_id', input.appointmentId)
-    .not('driver_code', 'is', null)
+    .eq('job', true)
     .in('status', ['SENT', 'ACCEPTED'])
   const r = await callRpc<{ withdrawn: number; queued: number; unreachable: number }>('appointment_delete', {
     p_appointment_id: input.appointmentId,
@@ -580,12 +569,12 @@ export interface LineInviteResult {
 }
 
 /**
- * Invite link for one staff member (OWNER), driver (OWNER) or customer (members who serve
- * customers). Single use; the database keeps only the hash and revokes an older open link.
+ * Invite link for one staff member (OWNER) or customer (members who serve customers).
+ * Single use; the database keeps only the hash and revokes an older open link.
  */
 export async function createLineInviteLink(kind: LineInviteKind, target: string): Promise<LineActionResult<LineInviteResult>> {
-  if (!['STAFF', 'DRIVER', 'CUSTOMER'].includes(kind)) return bad('คำขอไม่สมบูรณ์ กรุณาลองใหม่')
-  if (kind === 'DRIVER' ? !DRIVER_CODE.test(target || '') : !UUID.test(target || '')) return bad('ไม่พบรายชื่อนี้')
+  if (!['STAFF', 'CUSTOMER'].includes(kind)) return bad('คำขอไม่สมบูรณ์ กรุณาลองใหม่')
+  if (!UUID.test(target || '')) return bad('ไม่พบรายชื่อนี้')
   const r = await callRpc<{ code: string; expires_at: string }>('line_invite_create', { p_kind: kind, p_target: target })
   if (!r.success || !r.data) return r as LineActionResult<never>
   const supabase = await createServerSupabase()
@@ -715,9 +704,9 @@ export async function rejectLineContact(contactId: string, reason?: string) {
 
 // ── คนใน LINE: lists, checking a request, a word to one person (owner 2026-11-21) ──
 
-export type LinePeopleView = 'ALL' | 'UNREG' | 'PENDING' | 'NEEDINFO' | 'CUSTOMERS' | 'MEMBERS' | 'STAFF' | 'DRIVERS' | 'GENERAL' | 'REJECTED' | 'UNLINKED' | 'BLOCKED'
-const PEOPLE_VIEWS: readonly string[] = ['ALL', 'UNREG', 'PENDING', 'NEEDINFO', 'CUSTOMERS', 'MEMBERS', 'STAFF', 'DRIVERS', 'GENERAL', 'REJECTED', 'UNLINKED', 'BLOCKED']
-export type LinePeopleCounts = Record<'all' | 'unreg' | 'pending' | 'needinfo' | 'customers' | 'staff' | 'drivers' | 'general' | 'rejected' | 'unlinked' | 'blocked', number>
+export type LinePeopleView = 'ALL' | 'UNREG' | 'PENDING' | 'NEEDINFO' | 'CUSTOMERS' | 'MEMBERS' | 'STAFF' | 'GENERAL' | 'REJECTED' | 'UNLINKED' | 'BLOCKED'
+const PEOPLE_VIEWS: readonly string[] = ['ALL', 'UNREG', 'PENDING', 'NEEDINFO', 'CUSTOMERS', 'MEMBERS', 'STAFF', 'GENERAL', 'REJECTED', 'UNLINKED', 'BLOCKED']
+export type LinePeopleCounts = Record<'all' | 'unreg' | 'pending' | 'needinfo' | 'customers' | 'staff' | 'general' | 'rejected' | 'unlinked' | 'blocked', number>
 
 /** One person as a screen sees them. line_user_id is never part of it. */
 export interface LinePerson {
@@ -741,7 +730,6 @@ export interface LinePerson {
   customer_phone: string | null
   profile_id: string | null
   profile_name: string | null
-  driver_code: string | null
   linked_at: string | null
   unlinked_at: string | null
   unlink_reason: string | null
@@ -847,7 +835,6 @@ export async function sendLineContactMessage(
 export interface LineCodeRow {
   id: string
   purpose: string
-  driver_code: string | null
   target: string | null
   created_at: string
   expires_at: string

@@ -6,7 +6,6 @@ SELECT t.set('hard_owner_contact', id::text) FROM c;
 SELECT t.err('LINE-HARDEN', who || ' cannot ' || cmd, who, statement, 'FORBIDDEN')
 FROM unnest(ARRAY['cashier','nomenu','finance','pending','suspended']) who
 CROSS JOIN LATERAL (VALUES
-    ('issue driver code', $q$select public.line_link_code_create_driver('D001')$q$),
     ('approve', format($q$select public.line_contact_register_approve(%L::uuid)$q$, t.v('hard_owner_contact'))),
     ('reject', format($q$select public.line_contact_reject(%L::uuid, 'test')$q$, t.v('hard_owner_contact'))),
     ('register by shop', format($q$select public.line_contact_register_by_shop(%L::uuid, 'test', '0817000001')$q$, t.v('hard_owner_contact'))),

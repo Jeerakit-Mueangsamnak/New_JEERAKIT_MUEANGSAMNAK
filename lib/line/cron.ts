@@ -9,7 +9,7 @@ import { type LineMessage, type LineProvider } from './types'
 
 /**
  * One scheduler round (/api/line/cron, every ~2 minutes): due-date scan → notices to staff
- * LINE → customer reminders on the Settings schedule → driver accept reminders → send the
+ * LINE → customer reminders on the Settings schedule → staff job accept reminders → send the
  * queue. Every queue write is idempotent in the database, so a round that runs twice or dies
  * half way never sends a message twice.
  */
@@ -43,7 +43,7 @@ export interface CronStore {
     messages: LineMessage[]
     dedupeKey: string
   }): Promise<{ duplicate: boolean }>
-  /** Driver progress → shop notice + customer message (when switched on). */
+  /** Job progress → shop notice + customer message (when switched on). */
   jobProgress(taskId: string, stage: string, stageLabel: string): Promise<void>
 }
 
@@ -176,7 +176,7 @@ export async function runLineCron(opts: {
   await safely(async () => {
     for (const late of await store.acceptOverdue()) {
       await safely(async () => {
-        const text = renderTemplate('DRIVER_ACCEPT_REMINDER', { เรื่อง: late.title || 'งาน' }, shop.templates)
+        const text = renderTemplate('JOB_ACCEPT_REMINDER', { เรื่อง: late.title || 'งาน' }, shop.templates)
         const messages = [
           cardMessage({
             altText: text,
@@ -189,7 +189,7 @@ export async function runLineCron(opts: {
           sourceType: 'TASK',
           sourceId: late.task_id,
           taskId: late.task_id,
-          templateKey: 'DRIVER_ACCEPT_REMINDER',
+          templateKey: 'JOB_ACCEPT_REMINDER',
           messages,
           dedupeKey: late.dedupe_key,
         })

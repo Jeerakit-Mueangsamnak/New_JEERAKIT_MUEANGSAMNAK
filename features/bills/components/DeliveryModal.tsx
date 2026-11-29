@@ -81,7 +81,7 @@ export function DeliveryModal({ isOpen, bill, onClose, onSaved }: DeliveryModalP
                 />
               </div>
             ))}
-            <input value={note} onChange={(e) => setNote(e.target.value)} placeholder="หมายเหตุ (ถ้ามี) เช่น ทะเบียนรถ / คนขับ"
+            <input value={note} onChange={(e) => setNote(e.target.value)} placeholder="หมายเหตุ (ถ้ามี)"
               className="w-full rounded-xl border px-3 py-2" />
           </div>
         )}

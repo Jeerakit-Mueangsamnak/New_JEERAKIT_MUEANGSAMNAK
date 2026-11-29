@@ -56,19 +56,19 @@ export interface RecordedEvent {
 }
 
 export type LinkResult =
-  | { result: 'LINKED_STAFF' | 'LINKED_CUSTOMER' | 'LINKED_DRIVER'; name?: string }
+  | { result: 'LINKED_STAFF' | 'LINKED_CUSTOMER'; name?: string }
   | { result: 'INVALID' | 'EXPIRED' | 'LOCKED' | 'ALREADY_LINKED' | 'TARGET_TAKEN' | 'DUPLICATE' | 'RATE_LIMITED' | 'SUSPENDED' | 'UNKNOWN' }
 
 export type TaskPostbackResult = {
   result: 'ACCEPTED' | 'DONE' | 'ALREADY' | 'NOT_ASSIGNEE' | 'INVALID_STATE' | 'NOT_FOUND' | 'SUSPENDED'
   title?: string
-  /** Driver jobs: the step the driver records next (null = all driver steps done) */
+  /** Jobs: the step the staff member records next (null = all job steps done) */
   next_stage?: string | null
-  /** Driver jobs: appointment type code, for the step names */
+  /** Jobs: appointment type code, for the step names */
   appointment_type?: string | null
 }
 
-/** One job step pressed by the driver (line_task_step). */
+/** One job step pressed by the staff member on the job (line_task_step). */
 export type TaskStepResult = {
   result: 'STEP_DONE' | 'ALREADY' | 'OUT_OF_ORDER' | 'NOT_ACCEPTED' | 'NOT_ASSIGNEE' | 'INVALID_STATE' | 'NOT_FOUND' | 'INVALID_INPUT' | 'SUSPENDED'
   stage?: string
@@ -102,7 +102,7 @@ export interface WebhookStore extends Partial<MenuStore> {
   ): Promise<{ status: 'UNLINKED' | 'LINKED'; register_status: string | null; is_new?: boolean; send_welcome: boolean }>
   /** Self-registration in the chat (line_self_register). */
   selfRegister?(lineUserId: string, name: string, phone: string): Promise<SelfRegisterResult>
-  /** After a recorded driver step: tell the shop, and the customer when that step is on. */
+  /** After a recorded job step: tell the shop, and the customer when that step is on. */
   jobProgress?(taskId: string, stage: string, stageLabel: string): Promise<void>
   /** The product list anyone may see (only what the owner ticked): categories, one page of a category, one product. */
   catalogCategories?(): Promise<CatalogCategory[]>
@@ -287,8 +287,8 @@ const LINK_REPLY: Record<string, LineTemplateKey> = {
   TARGET_TAKEN: 'LINK_TAKEN',
 }
 
-/** Staff codes are 6 digits; customer and driver codes are LINK- + 10 characters, issued for one
- * customer (staff) or one driver (OWNER) and typed in the 1:1 OA chat (group / room events never get here). */
+/** Staff codes are 6 digits; invite codes are LINK- + 10 characters, issued for one customer or one
+ * staff member and typed in the 1:1 OA chat (group / room events never get here). */
 const STAFF_CODE = /^\d{6}$/
 const CUSTOMER_CODE = /^LINK-[A-HJ-NP-Z2-9]{10}$/
 
@@ -307,7 +307,7 @@ export interface WebhookRepliers {
   progress: (taskId: string, stage: string, type?: string | null) => Promise<void>
 }
 
-/** Handles a task postback (accept / done / driver step) and replies with the next step. */
+/** Handles a task postback (accept / done / job step) and replies with the next step. */
 export async function handleTaskPostbackEvent(
   ev: ParsedEvent,
   task: TaskPostback,
@@ -316,7 +316,7 @@ export async function handleTaskPostbackEvent(
 ): Promise<void> {
   const { reply, replyStep, render, progress } = repliers
   if (task.action === 'STEP') {
-    // Driver job step: recorded in order by the database; the reply names the next step
+    // Job step: recorded in order by the database; the reply names the next step
     const r = await store.taskStep(ev.lineUserId, task.taskId, task.stage)
     const title = r.title || '-'
     if (r.result === 'STEP_DONE') await progress(task.taskId, r.stage || task.stage, r.appointment_type)
@@ -339,7 +339,7 @@ export async function handleTaskPostbackEvent(
   const r = await store.taskPostback(ev.lineUserId, task.taskId, task.action)
   if (r.next_stage !== undefined && r.result === 'ACCEPTED') await progress(task.taskId, 'ACCEPT', r.appointment_type)
   if (r.next_stage !== undefined && (r.result === 'ACCEPTED' || r.result === 'ALREADY')) {
-    // driver job: รับงาน (or pressed again) -> the button of the next step
+    // job: รับงาน (or pressed again) -> the button of the next step
     await replyStep(ev.replyToken, task.taskId, render('TASK_ACCEPTED', { เรื่อง: r.title || '-' }), r.next_stage, r.appointment_type)
   } else if ((r.result === 'ACCEPTED' || r.result === 'DONE') && r.title) {
     await reply(ev.replyToken, r.result === 'ACCEPTED' ? 'TASK_ACCEPTED' : 'TASK_DONE', { เรื่อง: r.title })
@@ -361,13 +361,13 @@ function createWebhookRepliers(deps: WebhookDeps): WebhookRepliers {
   const reply = (token: string | null, key: LineTemplateKey, vars?: Record<string, string>) =>
     send(token, () => [textMessage(key, vars, deps.templates)])
   const replyMessages = (token: string | null, messages: () => LineMessage[]) => send(token, messages)
-  /** Driver job reply: the text, plus the button of the next step while one is left. */
+  /** Job reply: the text, plus the button of the next step while one is left. */
   const replyStep = (token: string | null, taskId: string, text: string, next: string | null | undefined, type?: string | null) =>
     send(token, () => [next ? nextStepMessage(taskId, text, { key: next, label: stageLabel(next, type) }) : { type: 'text', text }])
   // the words alone (put inside another message), whatever the shop chose for the message on its own
   const render = (key: LineTemplateKey, vars?: Record<string, string>) => renderTemplate(key, vars, deps.templates)
 
-  /** Never lets a notice failure change the driver's reply (the step is already recorded). */
+  /** Never lets a notice failure change the staff member's reply (the step is already recorded). */
   const progress = async (taskId: string, stage: string, type?: string | null) => {
     try {
       await deps.store.jobProgress?.(taskId, stage, stageLabel(stage, type))
@@ -384,7 +384,7 @@ async function dispatchEvent(ev: ParsedEvent, rec: RecordedEvent, deps: WebhookD
     const code = normalizeLinkCode(ev.text)
     if (code && rec.status !== 'LINKED') {
       const r = await deps.store.consumeLinkCode(ev.lineUserId, code)
-      if (r.result === 'LINKED_STAFF' || r.result === 'LINKED_CUSTOMER' || r.result === 'LINKED_DRIVER') {
+      if (r.result === 'LINKED_STAFF' || r.result === 'LINKED_CUSTOMER') {
         await repliers.reply(ev.replyToken, 'LINK_SUCCESS', { ชื่อ: ('name' in r && r.name) || '-', ชื่อร้าน: deps.shopName })
       } else if (LINK_REPLY[r.result]) await repliers.reply(ev.replyToken, LINK_REPLY[r.result], { ชื่อร้าน: deps.shopName })
     } else if (!code && rec.status !== 'LINKED') {

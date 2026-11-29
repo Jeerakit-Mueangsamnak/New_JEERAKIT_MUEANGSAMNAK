@@ -17,12 +17,12 @@ export const LINE_NOTIFY_EVENTS: ReadonlyArray<{ type: LineNotifyEventType; labe
   { type: 'RENTAL_OVERDUE', label: 'เลยกำหนดคืน' },
   { type: 'PAYMENT_DUE', label: 'ใกล้ครบกำหนดชำระ' },
   { type: 'LOW_STOCK', label: 'สินค้าใกล้หมด' },
-  { type: 'JOB_STEP', label: 'คนขับอัปเดตงาน' },
-  { type: 'JOB_ACCEPT_LATE', label: 'คนขับยังไม่รับงาน' },
+  { type: 'JOB_STEP', label: 'พนักงานอัปเดตงาน' },
+  { type: 'JOB_ACCEPT_LATE', label: 'พนักงานยังไม่รับงาน' },
 ]
 
-/** Who receives a text (Settings › LINE › ข้อความ shows it and the chat preview). */
-export type LineTemplateAudience = 'พนักงาน' | 'คนขับ' | 'ลูกค้า' | 'เจ้าของ'
+/** Who receives a text (Settings › LINE › ข้อความ shows it and the chat preview): customers, staff, the owner only (owner 2026-11-29). */
+export type LineTemplateAudience = 'พนักงาน' | 'ลูกค้า' | 'เจ้าของ'
 
 /** The groups on the แก้ไขข้อความ page, by who receives the message (owner 2026-11-26: ลูกค้า / พนักงาน / เจ้าของ). */
 export type LineTemplateCategory = 'CUSTOMER' | 'STAFF' | 'OWNER'
@@ -62,13 +62,13 @@ export const LINE_EDITABLE_TEMPLATES: ReadonlyArray<{ key: LineTemplateKey; labe
   { key: 'SLIP_APPROVED', label: 'ร้านรับยอดจากสลิปแล้ว', to: 'ลูกค้า', category: 'CUSTOMER' },
   { key: 'SLIP_REJECTED', label: 'ร้านยืนยันสลิปไม่ได้', to: 'ลูกค้า', category: 'CUSTOMER' },
   { key: 'STAFF_NOTICE', label: 'แจ้งเตือนพนักงาน', to: 'พนักงาน', category: 'STAFF' },
-  { key: 'TASK_NEW', label: 'มอบหมายงานคนขับ', to: 'คนขับ', category: 'STAFF' },
-  { key: 'TASK_ACCEPTED', label: 'ตอบกลับเมื่อรับงาน', to: 'คนขับ', category: 'STAFF' },
-  { key: 'TASK_STEP_DONE', label: 'แจ้งความคืบหน้า (ขั้นตอนงาน)', to: 'คนขับ', category: 'STAFF' },
-  { key: 'TASK_DONE', label: 'ตอบกลับเมื่องานเสร็จ', to: 'คนขับ', category: 'STAFF' },
-  { key: 'DRIVER_ACCEPT_REMINDER', label: 'เตือนเมื่อยังไม่รับงาน', to: 'คนขับ', category: 'STAFF' },
-  { key: 'TASK_WITHDRAWN', label: 'ถอนงาน', to: 'คนขับ', category: 'STAFF' },
-  { key: 'TASK_CANCELLED', label: 'ยกเลิกงาน', to: 'คนขับ', category: 'STAFF' },
+  { key: 'TASK_NEW', label: 'มอบหมายงานพนักงาน', to: 'พนักงาน', category: 'STAFF' },
+  { key: 'TASK_ACCEPTED', label: 'ตอบกลับเมื่อรับงาน', to: 'พนักงาน', category: 'STAFF' },
+  { key: 'TASK_STEP_DONE', label: 'แจ้งความคืบหน้า (ขั้นตอนงาน)', to: 'พนักงาน', category: 'STAFF' },
+  { key: 'TASK_DONE', label: 'ตอบกลับเมื่องานเสร็จ', to: 'พนักงาน', category: 'STAFF' },
+  { key: 'JOB_ACCEPT_REMINDER', label: 'เตือนเมื่อยังไม่รับงาน', to: 'พนักงาน', category: 'STAFF' },
+  { key: 'TASK_WITHDRAWN', label: 'ถอนงาน', to: 'พนักงาน', category: 'STAFF' },
+  { key: 'TASK_CANCELLED', label: 'ยกเลิกงาน', to: 'พนักงาน', category: 'STAFF' },
   { key: 'SLIP_OWNER_NEW', label: 'แจ้งเจ้าของเมื่อลูกค้าแนบสลิป', to: 'เจ้าของ', category: 'OWNER' },
   { key: 'OWNER_SUMMARY', label: 'คำสั่ง #สรุปยอดวันนี้', to: 'เจ้าของ', category: 'OWNER' },
   { key: 'OWNER_TASK_SENT', label: 'คำสั่ง #สั่งงาน ส่งแล้ว', to: 'เจ้าของ', category: 'OWNER' },
@@ -177,9 +177,9 @@ export interface LineReminderRuleSetting {
 }
 export type LineReminderSettings = Partial<Record<LineReminderRuleKey, LineReminderRuleSetting>>
 
-/** Driver job steps the OWNER may tell the customer about (policies.line.customerStages). */
+/** Job steps the OWNER may tell the customer about (policies.line.customerStages). */
 export const LINE_CUSTOMER_STAGES: ReadonlyArray<{ key: string; label: string }> = [
-  { key: 'ACCEPT', label: 'คนขับรับงานแล้ว' },
+  { key: 'ACCEPT', label: 'พนักงานรับงานแล้ว' },
   { key: 'TRANSIT', label: 'กำลังเดินทาง (ออกส่ง / ออกเก็บ)' },
   { key: 'ARRIVED', label: 'ถึงหน้างานแล้ว' },
   { key: 'COMPLETED', label: 'ส่งเสร็จแล้ว' },
@@ -203,7 +203,7 @@ export const LINE_NUMBER_OPTIONS = {
   abuseWindowMinutes: { label: 'ช่วงเวลานับการฝ่าฝืน (นาที)', min: 1, max: 1440, default: 10 },
   abuseSuspendMinutes: { label: 'ระงับอัตโนมัตินาน (นาที)', min: 1, max: 1440, default: 15 },
   reminderHour: { label: 'เริ่มส่งเตือนลูกค้าตั้งแต่ (โมง)', min: 0, max: 23, default: 9 },
-  acceptTimeoutMinutes: { label: 'เตือนคนขับถ้ายังไม่รับงานภายใน (นาที)', min: 0, max: 1440, default: 0 },
+  acceptTimeoutMinutes: { label: 'เตือนพนักงานถ้ายังไม่รับงานภายใน (นาที)', min: 0, max: 1440, default: 0 },
   linkInviteTtlHours: { label: 'ลิงก์ผูก LINE ใช้ได้นาน (ชั่วโมง)', min: 1, max: 720, default: 72 },
   linkCodeTtlMinutes: { label: 'รหัสผูกแบบพิมพ์ใช้ได้นาน (นาที)', min: 2, max: 60, default: 10 },
   linkMaxFailures: { label: 'ใส่รหัสผิดได้ (ครั้ง)', min: 3, max: 10, default: 5 },
@@ -219,4 +219,4 @@ export type LineNumberOptionKey = keyof typeof LINE_NUMBER_OPTIONS
 export const LINE_SCHEDULE_NUMBER_KEYS: readonly LineNumberOptionKey[] = ['reminderHour', 'acceptTimeoutMinutes', 'linkInviteTtlHours']
 
 /** Who an invite link is for. */
-export type LineInviteKind = 'STAFF' | 'DRIVER' | 'CUSTOMER'
+export type LineInviteKind = 'STAFF' | 'CUSTOMER'

@@ -1,12 +1,12 @@
 import { liffText, readLiffRequest } from '@/lib/line/liff-request'
-import { createSupabaseLineStore, type LiffDriverJob } from '@/lib/line/supabase-store'
+import { createSupabaseLineStore, type LiffJob } from '@/lib/line/supabase-store'
 import { stageLabel } from '@/lib/work-order-stages'
 import { decodeJobPhoto, JOB_PHOTO_LIMIT } from '@/lib/line/job-photos'
 
 /**
- * Driver job form (LIFF, owner 2026-11-13): LOAD the job, ACCEPT it, or record the next STEP with
- * a note and up to 3 photos. Public: the LINE ID token (checked with LINE) proves the driver, and
- * the database answers only for the driver the job was sent to.
+ * Job form (LIFF, owner 2026-11-13): LOAD the job, ACCEPT it, or record the next STEP with a note
+ * and up to 3 photos. Public: the LINE ID token (checked with LINE) proves the LINE account, and the
+ * database answers only for the staff member the job was sent to (owner 2026-11-29).
  */
 export const dynamic = 'force-dynamic'
 
@@ -16,7 +16,7 @@ const MESSAGES: Record<string, string> = {
   SUSPENDED: 'สิทธิ์การใช้งานนี้ถูกระงับ กรุณาติดต่อเจ้าของร้าน',
   NOT_ASSIGNEE: 'งานนี้ไม่ได้ส่งถึง LINE นี้',
   NOT_FOUND: 'ไม่พบงานนี้',
-  INVALID_STATE: 'งานนี้ถูกยกเลิกหรือเปลี่ยนคนขับแล้ว',
+  INVALID_STATE: 'งานนี้ถูกยกเลิกหรือเปลี่ยนผู้รับผิดชอบแล้ว',
   NOT_ACCEPTED: 'กรุณากดรับงานก่อน',
   OUT_OF_ORDER: 'ขั้นตอนนี้ยังไม่ถึง หรือบันทึกไปแล้ว',
   ALREADY: 'บันทึกขั้นตอนนี้ไปแล้ว',
@@ -41,8 +41,8 @@ export async function POST(request: Request): Promise<Response> {
       // the step itself is safe in the database; only the notice is lost
     }
   }
-  const load = async (): Promise<LiffDriverJob> => store.driverJob(lineUserId, taskId)
-  const answer = (job: LiffDriverJob, extra: Record<string, unknown> = {}) =>
+  const load = async (): Promise<LiffJob> => store.jobDetail(lineUserId, taskId)
+  const answer = (job: LiffJob, extra: Record<string, unknown> = {}) =>
     job.result === 'OK' ? Response.json({ ok: true, job, ...extra }) : fail(job.result, job.result === 'NOT_FOUND' ? 404 : 403)
 
   try {

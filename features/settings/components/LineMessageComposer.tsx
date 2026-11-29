@@ -32,7 +32,7 @@ import {
 /** Values for the preview only (a real send fills the bill's own). */
 const SAMPLE = { name: 'คุณสมชาย', billNo: 'BL-12112569-001', outstanding: '1,200.00 บาท', returnDate: '14 พ.ย. 2569' }
 /** Which line_contacts column marks each group. */
-const GROUP_COLUMN: Record<LineMessageGroup, string> = { STAFF: 'profile_id', CUSTOMER: 'customer_id', DRIVER: 'driver_code' }
+const GROUP_COLUMN: Record<LineMessageGroup, string> = { STAFF: 'profile_id', CUSTOMER: 'customer_id' }
 
 /** Linked LINE accounts in the chosen groups (null = not known). */
 function useLinkedCount(groups: LineMessageGroup[]): number | null {

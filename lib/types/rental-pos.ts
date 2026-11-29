@@ -209,7 +209,7 @@ export interface WorkOrderEvent {
   timestamp?: string
   note?: string
   images?: string[]
-  /** Storage paths (bucket job-photos) of photos the driver sent from the LINE job form */
+  /** Storage paths (bucket job-photos) of photos the staff member sent from the LINE job form */
   photos?: string[]
   actualQuantity?: number
   issues?: string
@@ -241,9 +241,9 @@ export interface Appointment {
   priority?: 'LOW' | 'NORMAL' | 'HIGH' | 'URGENT'
   assigneeId?: string
   assigneeName?: string
-  /** Delivery driver from the driver list (Settings › LINE), kept in work_order.driver */
-  driverId?: string
-  driverName?: string
+  /** Staff member the job was sent to (สั่งงาน, owner 2026-11-29), kept in work_order.staff */
+  jobStaffId?: string
+  jobStaffName?: string
   /** Products for the job (id = Product ID), kept in work_order.items. No bill, payment or stock change. */
   items?: { id: string; name: string; quantity: number; unit?: string }[]
   events?: WorkOrderEvent[]

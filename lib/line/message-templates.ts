@@ -12,11 +12,10 @@ export const LINE_MESSAGE_TOPICS: ReadonlyArray<{ id: LineMessageTopic; label: s
   { id: 'GENERAL', label: 'ข่าวสารจากร้าน' },
 ]
 
-export type LineMessageGroup = 'STAFF' | 'CUSTOMER' | 'DRIVER'
+export type LineMessageGroup = 'STAFF' | 'CUSTOMER'
 export const LINE_MESSAGE_GROUPS: ReadonlyArray<{ id: LineMessageGroup; label: string }> = [
   { id: 'STAFF', label: 'พนักงานร้าน' },
   { id: 'CUSTOMER', label: 'ลูกค้า / ผู้เช่า' },
-  { id: 'DRIVER', label: 'คนขับ / ผู้จัดส่ง' },
 ]
 
 /** Words in { } that are filled when the message is used. */

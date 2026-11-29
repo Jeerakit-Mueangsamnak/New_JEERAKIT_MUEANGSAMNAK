@@ -29,10 +29,10 @@ vi.mock('@/features/appointments/services/appointment-storage', () => ({
   fetchAppointmentsFromSupabase: mocks.fetchAppointments,
   addAppointmentAndReturn: mocks.addAppointment,
 }))
-vi.mock('@/features/appointments/services/driver-registry', () => ({
-  loadDrivers: () => [{ id: 'D001', name: 'สมชาย', phone: '0812345678', active: true }],
+vi.mock('@/app/actions/line', () => ({
+  listJobStaff: async () => ({ success: true, data: [{ id: '11111111-1111-4111-8111-111111111111', name: 'สมชาย' }] }),
 }))
-vi.mock('@/features/appointments/services/dispatch-service', () => ({ dispatchToDriver: mocks.dispatch }))
+vi.mock('@/features/appointments/services/dispatch-service', () => ({ dispatchToStaff: mocks.dispatch }))
 vi.mock('@/features/products/services/product-storage', () => ({ loadProducts: () => mocks.products }))
 vi.mock('@/features/customers/services/customer-storage', () => ({
   loadCustomers: () => mocks.customers,
@@ -182,7 +182,7 @@ describe('Appointment and bill work-order integration', () => {
     const checkbox = screen.getByRole('checkbox')
     fireEvent.click(checkbox)
     const dialog = screen.getByRole('dialog')
-    fireEvent.click(within(dialog).getByText('เลือกคนขับ'))
+    fireEvent.click(await within(dialog).findByText('เลือกพนักงาน'))
     fireEvent.click(await screen.findByText('สมชาย'))
     fireEvent.click(within(dialog).getByRole('button', { name: 'สั่งงานทันที' }))
 
@@ -200,7 +200,7 @@ describe('Appointment and bill work-order integration', () => {
     })
     await waitFor(() => expect(mocks.dispatch).toHaveBeenCalledWith(
       created,
-      expect.objectContaining({ id: 'D001', name: 'สมชาย' }),
+      { id: '11111111-1111-4111-8111-111111111111', name: 'สมชาย' },
       'owner'
     ))
     expect(onDispatched).toHaveBeenCalledOnce()

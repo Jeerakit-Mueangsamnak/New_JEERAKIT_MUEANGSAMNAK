@@ -3,7 +3,7 @@ import React from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 
-/** Pages inside LINE (owner 2026-11-13) with LIFF replaced: what the driver / OWNER sees and sends. */
+/** Pages inside LINE (owner 2026-11-13) with LIFF replaced: what the staff member / OWNER sees and sends. */
 
 const TASK = '11111111-2222-4333-8444-555555555555'
 // same object every render, like the real hook's state
@@ -33,7 +33,7 @@ afterEach(() => {
   vi.clearAllMocks()
 })
 
-describe('driver job form', () => {
+describe('staff job form', () => {
   it('shows the job, the items and the steps; รับงาน sends ACCEPT for this job', async () => {
     postLiff.mockResolvedValueOnce({ ok: true, job: job('SENT') })
     render(<LiffJobPage />)

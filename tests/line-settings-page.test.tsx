@@ -19,7 +19,7 @@ vi.mock('@/lib/supabase/client', () => ({
   createClient: () => ({
     from: () => ({
       select: () => {
-        // list reads (LINE members / drivers) resolve to an empty list; single reads use maybeSingle
+        // list reads (LINE members) resolve to an empty list; single reads use maybeSingle
         const list: Record<string, unknown> = { maybeSingle: mocks.maybeSingle, then: (ok: (v: unknown) => unknown) => ok({ data: [], error: null }) }
         for (const k of ['eq', 'not', 'order']) list[k] = () => list
         return list

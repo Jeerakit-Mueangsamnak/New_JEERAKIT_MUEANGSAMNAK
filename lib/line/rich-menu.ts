@@ -11,8 +11,8 @@ import { menuData } from './role-menu'
  *   - at most 20 areas, chat bar text at most 14 characters, one menu per person (a personal menu wins over the default)
  */
 
-export type RichMenuKind = 'GENERAL' | 'CUSTOMER' | 'STAFF' | 'DRIVER' | 'OWNER'
-export const RICH_MENU_KINDS: readonly RichMenuKind[] = ['GENERAL', 'CUSTOMER', 'STAFF', 'DRIVER', 'OWNER']
+export type RichMenuKind = 'GENERAL' | 'CUSTOMER' | 'STAFF' | 'OWNER'
+export const RICH_MENU_KINDS: readonly RichMenuKind[] = ['GENERAL', 'CUSTOMER', 'STAFF', 'OWNER']
 
 export const RICH_MENU_WIDTH = 2500
 export const RICH_MENU_ROW_HEIGHT = 843
@@ -139,12 +139,11 @@ export function pngSize(bytes: Uint8Array): { width: number; height: number } | 
   return { width: v.getUint32(16), height: v.getUint32(20) }
 }
 
-/** Who a person is for the menu: only what the shop has confirmed (a linked customer / owner / staff / driver), else general. */
-export function richMenuKindOf(c: { status: string; customer_id?: string | null; profile_id?: string | null; driver_code?: string | null; role?: string | null }): RichMenuKind {
+/** Who a person is for the menu: only what the shop has confirmed (a linked customer / owner / staff), else general. */
+export function richMenuKindOf(c: { status: string; customer_id?: string | null; profile_id?: string | null; role?: string | null }): RichMenuKind {
   if (c.status === 'LINKED') {
     if (c.customer_id) return 'CUSTOMER'
     if (c.profile_id) return c.role === 'OWNER' ? 'OWNER' : 'STAFF'
-    if (c.driver_code) return 'DRIVER'
   }
   return 'GENERAL'
 }

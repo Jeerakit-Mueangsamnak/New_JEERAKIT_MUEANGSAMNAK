@@ -96,7 +96,7 @@ SELECT t.check('RICH-MENU', '... and the staff member is pending again (the new 
 SELECT t.check('RICH-MENU', 'clearing a menu gives back its id',
     public.line_rich_menu_clear('STAFF', t.u('owner')) = 'richmenu-00000000000000000000000000000003');
 SELECT t.check('RICH-MENU', '... and forgets it', NOT (public.line_rich_menu_published() ? 'STAFF'));
-SELECT t.check('RICH-MENU', '... clearing a menu that is not there gives nothing', public.line_rich_menu_clear('DRIVER', t.u('owner')) IS NULL);
+SELECT t.check('RICH-MENU', '... clearing a menu that is not there gives nothing', public.line_rich_menu_clear('STAFF', t.u('owner')) IS NULL);
 
 -- 9. the owner's status; the tables and functions are not for the app roles
 SELECT t.check('RICH-MENU', 'the owner sees the four kinds, published or not, with the people on each',

@@ -7,7 +7,7 @@ const SECRET = '0123456789abcdef0123456789abcdef'
 const STAFF = 'U' + '1'.repeat(32)
 const CUST = 'U' + '2'.repeat(32)
 const TASK = '11111111-2222-3333-4444-555555555555'
-const DRIVER = 'U' + '3'.repeat(32)
+const WORKER = 'U' + '3'.repeat(32)
 const CUST_CODE = 'LINK-ABCDEFGHJK'
 const OLD_CODE = 'LINK-ZZZZZZZZZZ'
 
@@ -20,7 +20,7 @@ function memoryStore() {
   const seen = new Set<string>()
   const usedCodes = new Set<string>()
   const status = new Map<string, 'UNLINKED' | 'LINKED'>()
-  const driverDone: string[] = []
+  const jobDone: string[] = []
   const store: WebhookStore & { calls: string[] } = {
     calls: [],
     recordEvent: vi.fn(async (e) => {
@@ -44,19 +44,19 @@ function memoryStore() {
       return { result: 'INVALID' as const }
     }),
     taskPostback: vi.fn(async (user, _task, action) => {
-      if (user === DRIVER) return { result: 'ACCEPTED' as const, title: 'ส่งเต็นท์', next_stage: 'PREPARE', appointment_type: 'DELIVERY' }
+      if (user === WORKER) return { result: 'ACCEPTED' as const, title: 'ส่งเต็นท์', next_stage: 'PREPARE', appointment_type: 'DELIVERY' }
       return user === STAFF ? { result: action === 'ACCEPT' ? ('ACCEPTED' as const) : ('DONE' as const), title: 'ส่งของ' } : { result: 'NOT_ASSIGNEE' as const }
     }),
-    // driver steps in order, like line_task_step: PREPARE -> PREPARED -> ... (only the next one is taken)
+    // job steps in order, like line_task_step: PREPARE -> PREPARED -> ... (only the next one is taken)
     taskStep: vi.fn(async (user, _task, stage) => {
-      if (user !== DRIVER) return { result: 'NOT_ASSIGNEE' as const }
+      if (user !== WORKER) return { result: 'NOT_ASSIGNEE' as const }
       const order = ['PREPARE', 'PREPARED', 'TRANSIT', 'ARRIVED', 'INSPECT', 'COMPLETED']
       const at = order.indexOf(stage)
-      const next = order[driverDone.length] ?? null
-      if (driverDone.includes(stage)) return { result: 'ALREADY' as const, stage, next_stage: next, title: 'ส่งเต็นท์', appointment_type: 'DELIVERY' }
-      if (at !== driverDone.length) return { result: 'OUT_OF_ORDER' as const, stage, next_stage: next, title: 'ส่งเต็นท์', appointment_type: 'DELIVERY' }
-      driverDone.push(stage)
-      return { result: 'STEP_DONE' as const, stage, next_stage: order[driverDone.length] ?? null, title: 'ส่งเต็นท์', appointment_type: 'DELIVERY' }
+      const next = order[jobDone.length] ?? null
+      if (jobDone.includes(stage)) return { result: 'ALREADY' as const, stage, next_stage: next, title: 'ส่งเต็นท์', appointment_type: 'DELIVERY' }
+      if (at !== jobDone.length) return { result: 'OUT_OF_ORDER' as const, stage, next_stage: next, title: 'ส่งเต็นท์', appointment_type: 'DELIVERY' }
+      jobDone.push(stage)
+      return { result: 'STEP_DONE' as const, stage, next_stage: order[jobDone.length] ?? null, title: 'ส่งเต็นท์', appointment_type: 'DELIVERY' }
     }),
   }
   return store
@@ -135,12 +135,12 @@ describe('LINE webhook', () => {
     expect(provider.replied.at(-1)!.messages[0]).toMatchObject({ text: expect.stringContaining('คุณลูกค้า') })
   })
 
-  it('driver: the LINK- code the OWNER made for a driver code links that LINE and replies', async () => {
+  it('staff: the LINK- invite the OWNER made for a staff member links that LINE and replies', async () => {
     const store = memoryStore()
-    const DRIVER = 'U' + '3'.repeat(32)
-    store.consumeLinkCode = vi.fn(async () => ({ result: 'LINKED_DRIVER' as const, name: 'สมชาย' }))
-    await call([textEvent('e1', DRIVER, 'LINK-DRVDRVDRV2')], { store, provider })
-    expect(store.consumeLinkCode).toHaveBeenCalledWith(DRIVER, 'LINK-DRVDRVDRV2')
+    const STAFF_USER = 'U' + '3'.repeat(32)
+    store.consumeLinkCode = vi.fn(async () => ({ result: 'LINKED_STAFF' as const, name: 'สมชาย' }))
+    await call([textEvent('e1', STAFF_USER, 'LINK-STFSTFSTF2')], { store, provider })
+    expect(store.consumeLinkCode).toHaveBeenCalledWith(STAFF_USER, 'LINK-STFSTFSTF2')
     expect(provider.replied.at(-1)!.messages[0]).toMatchObject({ text: expect.stringContaining('สมชาย') })
   })
 
@@ -200,8 +200,8 @@ describe('LINE webhook', () => {
     ])
   })
 
-  it('driver job: รับงาน and each step answer with the button of the next step; out of order is not recorded', async () => {
-    const ev = (id: string, data: string) => ({ type: 'postback', webhookEventId: id, timestamp: 1, replyToken: `rt-${id}`, source: { type: 'user', userId: DRIVER }, postback: { data } })
+  it('job: รับงาน and each step answer with the button of the next step; out of order is not recorded', async () => {
+    const ev = (id: string, data: string) => ({ type: 'postback', webhookEventId: id, timestamp: 1, replyToken: `rt-${id}`, source: { type: 'user', userId: WORKER }, postback: { data } })
     const step = (stage: string) => `kind=task&task=${TASK}&action=STEP&stage=${stage}`
     const store = memoryStore()
     await call([ev('d1', `kind=task&task=${TASK}&action=ACCEPT`), ev('d2', step('TRANSIT')), ev('d3', step('PREPARE')), ev('d4', step('PREPARE'))], { store, provider })
@@ -210,11 +210,11 @@ describe('LINE webhook', () => {
     expect(buttons[0].template.text).toBe('รับงานแล้ว: ส่งเต็นท์\nขั้นถัดไป: เตรียม')
     expect(buttons[2].template.text).toBe('บันทึกขั้น เตรียม แล้ว: ส่งเต็นท์\nขั้นถัดไป: เตรียมเสร็จ')
     expect(buttons[2].template.actions[0].data).toBe(step('PREPARED'))
-    expect(store.taskStep).toHaveBeenCalledWith(DRIVER, TASK, 'TRANSIT') // refused by the store (out of order)
+    expect(store.taskStep).toHaveBeenCalledWith(WORKER, TASK, 'TRANSIT') // refused by the store (out of order)
 
     for (const [i, s] of ['PREPARED', 'TRANSIT', 'ARRIVED', 'INSPECT', 'COMPLETED'].entries()) await call([ev(`e${i}`, step(s))], { store, provider })
     const last = provider.replied[provider.replied.length - 1].messages[0] as { type: string; text: string }
-    expect(last).toEqual({ type: 'text', text: 'บันทึกว่าเสร็จแล้ว: ส่งเต็นท์' }) // all driver steps done: no more buttons
+    expect(last).toEqual({ type: 'text', text: 'บันทึกว่าเสร็จแล้ว: ส่งเต็นท์' }) // all job steps done: no more buttons
   })
 
   it('postback data that is not a valid task action is ignored', () => {

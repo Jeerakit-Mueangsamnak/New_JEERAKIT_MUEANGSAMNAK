@@ -8,8 +8,8 @@ import { AppModal, AppModalBody, AppModalFooter, AppModalHeader } from '@/compon
 import { CustomSelect } from '@/components/common/CustomSelect'
 import { useToast } from '@/components/common/Toast'
 import { addAppointmentAndReturn } from '@/features/appointments/services/appointment-storage'
-import { loadDrivers, type DeliveryDriver } from '@/features/appointments/services/driver-registry'
-import { dispatchToDriver, type DispatchOutcome } from '@/features/appointments/services/dispatch-service'
+import { dispatchToStaff, type DispatchOutcome } from '@/features/appointments/services/dispatch-service'
+import { listJobStaff, type JobStaff } from '@/app/actions/line'
 import { useAuth } from '@/features/auth/contexts/AuthContext'
 import { loadSystemSettings } from '@/features/settings/services/settings-storage'
 import { CustomDatePicker, getLocalDateString, parseLocalDate } from '@/components/common/CustomDatePicker'
@@ -23,7 +23,7 @@ interface AppointmentDispatchModalProps {
   appointment?: Appointment
   sourceBill?: FullBill
   onClose: () => void
-  onDispatched?: (appointments: Appointment[], outcome: DispatchOutcome, driver: DeliveryDriver) => void
+  onDispatched?: (appointments: Appointment[], outcome: DispatchOutcome, staff: JobStaff) => void
   onAppointmentsChanged?: (appointments: Appointment[]) => void
 }
 
@@ -53,8 +53,10 @@ export function AppointmentDispatchModal({
 }: AppointmentDispatchModalProps) {
   const { showToast } = useToast()
   const { user } = useAuth()
-  const [drivers, setDrivers] = useState<DeliveryDriver[]>([])
-  const [driverId, setDriverId] = useState('')
+  // Staff with LINE linked (owner 2026-11-29: jobs go to staff only); null while loading
+  const [staffList, setStaffList] = useState<JobStaff[] | null>(null)
+  const [staffError, setStaffError] = useState('')
+  const [staffId, setStaffId] = useState('')
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [workType, setWorkType] = useState<WorkType | null>(null)
   const [selectedLineIds, setSelectedLineIds] = useState<string[]>([])
@@ -63,28 +65,43 @@ export function AppointmentDispatchModal({
   const [createdAppointment, setCreatedAppointment] = useState<Appointment | null>(null)
 
   useEffect(() => {
-    setDrivers(loadDrivers())
-    setDriverId(appointment?.driverId || '')
-  }, [appointment])
+    let alive = true
+    setStaffList(null)
+    setStaffError('')
+    void listJobStaff()
+      .then((r) => {
+        if (!alive) return
+        if (!r.success || !r.data) {
+          setStaffList([])
+          setStaffError(r.error || 'โหลดรายชื่อพนักงานไม่สำเร็จ')
+          return
+        }
+        const list = r.data
+        setStaffList(list)
+        setStaffId(list.some((s) => s.id === appointment?.jobStaffId) ? (appointment?.jobStaffId as string) : '')
+      })
+      .catch(() => {
+        if (!alive) return
+        setStaffList([])
+        setStaffError('โหลดรายชื่อพนักงานไม่สำเร็จ')
+      })
+    return () => {
+      alive = false
+    }
+  }, [appointment?.jobStaffId])
 
-  const activeDrivers = useMemo(
-    () => drivers.filter((driver) => driver.active || driver.id === appointment?.driverId),
-    [appointment?.driverId, drivers]
-  )
-  const selectedDriver = drivers.find((driver) => driver.id === driverId)
+  const selectedStaff = staffList?.find((s) => s.id === staffId)
+  const noStaff = staffList !== null && staffList.length === 0
   // Date / time in the summary: the job itself, or the one just created from the bill
   const summaryJob = appointment || createdAppointment
-  const dispatchButtonLabel = appointment
-    ? isSubmitting
-      ? 'กำลังสั่งงาน...'
-      : !selectedDriver
-        ? activeDrivers.length === 0 ? 'สั่งงาน (ยังไม่มีข้อมูลพนักงาน)' : 'สั่งงาน (เลือกคนขับ)'
-        : 'สั่งงาน'
-    : isSubmitting
-      ? 'กำลังสั่งงาน...'
-      : !selectedDriver
-        ? activeDrivers.length === 0 ? 'สั่งงานทันที (ยังไม่มีข้อมูลพนักงาน)' : 'สั่งงานทันที (เลือกคนขับ)'
-        : 'สั่งงานทันที'
+  const dispatchWord = appointment ? 'สั่งงาน' : 'สั่งงานทันที'
+  const dispatchButtonLabel = isSubmitting
+    ? 'กำลังสั่งงาน...'
+    : selectedStaff
+      ? dispatchWord
+      : noStaff
+        ? `${dispatchWord} (ยังไม่มีพนักงานที่ผูก LINE)`
+        : `${dispatchWord} (เลือกพนักงาน)`
 
   const eligibleItems = useMemo(() => {
     if (!sourceBill || !workType) return []
@@ -160,7 +177,7 @@ export function AppointmentDispatchModal({
   }
 
   const handleDispatch = async () => {
-    if (!selectedDriver || isSubmitting) return
+    if (!selectedStaff || isSubmitting) return
     setIsSubmitting(true)
     let createdDuringAttempt = false
     try {
@@ -179,8 +196,8 @@ export function AppointmentDispatchModal({
       }
       if (!target) throw new Error('ไม่พบงานสำหรับสั่งงาน')
 
-      const outcome = await dispatchToDriver(target, selectedDriver, user?.displayName || user?.username || undefined)
-      onDispatched?.(outcome.appointments, outcome, selectedDriver)
+      const outcome = await dispatchToStaff(target, selectedStaff, user?.displayName || user?.username || undefined)
+      onDispatched?.(outcome.appointments, outcome, selectedStaff)
     } catch (error) {
       showToast(
         createdDuringAttempt || createdAppointment ? 'สร้างงานแล้ว แต่สั่งงานไม่สำเร็จ' : 'สั่งงานไม่สำเร็จ',
@@ -269,20 +286,21 @@ export function AppointmentDispatchModal({
         )}
 
         <div className="space-y-1.5">
-          <label className="block text-xs font-bold text-slate-700 dark:text-slate-300">คนขับ / พนักงานขนส่ง</label>
-          {activeDrivers.length > 0 ? (
+          <label className="block text-xs font-bold text-slate-700 dark:text-slate-300">พนักงาน</label>
+          {staffList && staffList.length > 0 ? (
             <CustomSelect
-              value={driverId}
-              onChange={(value) => setDriverId(String(value))}
-              // The driver field lists driver names only
-              options={activeDrivers.map((driver) => ({ value: driver.id, label: driver.name }))}
-              placeholder="เลือกคนขับ"
+              value={staffId}
+              onChange={(value) => setStaffId(String(value))}
+              options={staffList.map((s) => ({ value: s.id, label: s.name }))}
+              placeholder="เลือกพนักงาน"
               searchable
             />
           ) : (
-            <div className="px-3.5 py-2.5 rounded-xl border border-dashed border-slate-300 dark:border-slate-700 bg-slate-100/70 dark:bg-slate-900 text-xs text-slate-600 dark:text-slate-400 font-medium">
-              ยังไม่มีข้อมูลพนักงาน
-              <span className="block text-[11px] mt-0.5">เพิ่มคนขับได้ที่ ตั้งค่าระบบ › LINE › ทะเบียนคนขับ</span>
+            <div
+              role={staffError ? 'alert' : undefined}
+              className={`px-3.5 py-2.5 rounded-xl border border-dashed text-xs font-medium ${staffError ? 'border-red-300 dark:border-red-800 bg-red-50 dark:bg-red-950/40 text-red-700 dark:text-red-300' : 'border-slate-300 dark:border-slate-700 bg-slate-100/70 dark:bg-slate-900 text-slate-600 dark:text-slate-400'}`}
+            >
+              {staffList === null ? 'กำลังโหลดรายชื่อพนักงาน...' : staffError || 'ยังไม่มีพนักงานที่ผูก LINE'}
             </div>
           )}
         </div>
@@ -305,7 +323,7 @@ export function AppointmentDispatchModal({
         )}
         <button
           type="button"
-          disabled={!selectedDriver || isSubmitting || (!!sourceBill && !createdAppointment && (!workType || selectedLineIds.length === 0))}
+          disabled={!selectedStaff || isSubmitting || (!!sourceBill && !createdAppointment && (!workType || selectedLineIds.length === 0))}
           onClick={() => void handleDispatch()}
           className={`${COMMAND_BUTTON_SIZE_CLASSES} bg-blue-600 hover:bg-blue-700 text-white cursor-pointer disabled:bg-slate-200 disabled:dark:bg-slate-800 disabled:text-slate-400 disabled:dark:text-slate-500 disabled:cursor-not-allowed border border-transparent disabled:border-slate-300 disabled:dark:border-slate-700 flex items-center`}
         >

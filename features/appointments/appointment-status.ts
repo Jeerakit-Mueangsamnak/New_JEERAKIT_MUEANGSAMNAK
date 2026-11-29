@@ -52,7 +52,7 @@ export const isAppointmentClosed = (status: AppointmentStatus) =>
 /**
  * Status shown for a job (no one picks it by hand). Finished jobs keep their saved end status
  * (COMPLETED / CANCELLED / NO_SHOW). An open job is "in progress" once it was dispatched to a
- * driver; before that it follows the start time: waiting before the appointment, due at the
+ * staff member; before that it follows the start time: waiting before the appointment, due at the
  * appointment time, overdue afterward. Nothing here is saved: the server status of an open job
  * is left as it is.
  */
@@ -68,7 +68,7 @@ export const JOB_STATUS_META: Record<JobStatusKey, { label: string; badge: strin
   NO_SHOW: { label: APPOINTMENT_STATUS_META.NO_SHOW.label, badge: APPOINTMENT_STATUS_META.NO_SHOW.badge },
 }
 
-/** The job is with a driver now: a DISPATCH was recorded and no WITHDRAW came after it. */
+/** The job is with a staff member now: a DISPATCH was recorded and no WITHDRAW came after it. */
 export const isDispatched = (apt: { events?: { stage: string; status: string }[] }) =>
   currentRunEvents(apt.events).some((e) => e.stage.toUpperCase() === 'DISPATCH' && e.status === 'DONE')
 

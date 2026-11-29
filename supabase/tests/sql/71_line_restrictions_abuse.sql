@@ -2,9 +2,7 @@
 \set ON_ERROR_STOP 1
 SELECT t.set('abuse_policies_before',(SELECT policies::text FROM public.store_settings WHERE singleton));
 UPDATE public.store_settings
-   SET policies=jsonb_set(policies,'{line}',COALESCE(policies->'line','{}') || '{"friend":{"notifyOwner":true}}')
-                || jsonb_build_object('delivery_drivers',jsonb_build_array(
-                     jsonb_build_object('id','D931','name','คนขับฟอร์ม','active',true)));
+   SET policies=jsonb_set(policies,'{line}',COALESCE(policies->'line','{}') || '{"friend":{"notifyOwner":true}}');
 INSERT INTO public.line_contacts(line_user_id,followed)
 SELECT 'U' || lpad(to_hex(71000 + n),32,'0'),true FROM generate_series(1,6) n;
 SELECT t.set('abuse_uid','U' || lpad(to_hex(71001),32,'0'));
@@ -83,24 +81,24 @@ SELECT t.check('LINE-ABUSE','new follow cannot send welcome after ALL suspension
 SELECT t.check('LINE-ABUSE','suspended worker cannot accept, progress or read job',
  public.line_task_postback('U'||lpad(to_hex(71003),32,'0'),gen_random_uuid(),'ACCEPT')->>'result'='SUSPENDED'
  AND public.line_task_step('U'||lpad(to_hex(71003),32,'0'),gen_random_uuid(),'LOAD',NULL,NULL)->>'result'='SUSPENDED'
- AND public.line_driver_job('U'||lpad(to_hex(71003),32,'0'),gen_random_uuid())->>'result'='SUSPENDED');
+ AND public.line_job_detail('U'||lpad(to_hex(71003),32,'0'),gen_random_uuid())->>'result'='SUSPENDED');
 SELECT t.check('LINE-ABUSE','suspended owner finance endpoint refuses',
  public.line_owner_finance_form('U'||lpad(to_hex(71003),32,'0'))->>'result'='SUSPENDED');
 UPDATE public.line_tasks
    SET status='CANCELLED', cancelled_at=now(), cancel_reason='fixture cancelled'
  WHERE id=t.v('lf_task')::uuid;
 SELECT t.check('LINE-JOB','cancelled job details are not disclosed',
- public.line_driver_job(t.v('u931'),t.v('lf_task')::uuid)->>'result'='INVALID_STATE');
+ public.line_job_detail(t.v('u931'),t.v('lf_task')::uuid)->>'result'='INVALID_STATE');
 UPDATE public.line_tasks
    SET status='ACCEPTED', cancelled_at=NULL, cancel_reason=NULL
  WHERE id=t.v('lf_task')::uuid;
 UPDATE public.appointments
-   SET work_order=jsonb_set(work_order,'{driver,id}','"D999"'::jsonb)
+   SET work_order=jsonb_set(work_order,'{staff,id}',to_jsonb(t.u('finance')))
  WHERE id=t.v('lf_apt')::uuid;
-SELECT t.check('LINE-JOB','driver without the current appointment no longer sees job details',
- public.line_driver_job(t.v('u931'),t.v('lf_task')::uuid)->>'result'='INVALID_STATE');
+SELECT t.check('LINE-JOB','a staff member no longer on the appointment no longer sees job details',
+ public.line_job_detail(t.v('u931'),t.v('lf_task')::uuid)->>'result'='INVALID_STATE');
 UPDATE public.appointments
-   SET work_order=jsonb_set(work_order,'{driver,id}','"D931"'::jsonb)
+   SET work_order=jsonb_set(work_order,'{staff,id}',to_jsonb(t.u('nomenu')))
  WHERE id=t.v('lf_apt')::uuid;
 -- Queued before restriction, leased, then restricted before push.
 SELECT t.set('abuse_msg_contact',(SELECT id::text FROM public.line_contacts WHERE line_user_id='U'||lpad(to_hex(71004),32,'0')));
@@ -149,3 +147,5 @@ SELECT t.check('LINE-ABUSE','binding does not erase unrelated restriction',
 SELECT t.check('LINE-ABUSE','unreviewed binding cannot receive internal data',
  (SELECT needs_review AND NOT public._line_delivery_allowed(c,'BILL','BILL_CARD') FROM public.line_contacts c WHERE id=t.v('abuse_id5')::uuid));
 UPDATE public.store_settings SET policies=t.v('abuse_policies_before')::jsonb WHERE singleton;
+-- the staff LINE link of 63_line_forms.sql (nomenu gets a QR in 73_line_slips_tasks.sql)
+SELECT t.job_unlink('nomenu');

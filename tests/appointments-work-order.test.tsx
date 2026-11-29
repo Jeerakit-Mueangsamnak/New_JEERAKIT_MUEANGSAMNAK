@@ -43,15 +43,19 @@ vi.mock('@/features/appointments/services/appointment-storage', async (importOri
 
 // Dispatch / steps (work_order only) are their own service; LINE is reported by it
 const mockDispatch = vi.hoisted(() => ({
-  dispatchToDriver: vi.fn(),
+  dispatchToStaff: vi.fn(),
   recordWorkOrderStep: vi.fn(),
   deleteJob: vi.fn(),
-  unassignDriver: vi.fn(),
-  fetchDriverTaskState: vi.fn(async () => null),
+  unassignJobStaff: vi.fn(),
+  fetchJobTaskState: vi.fn(async () => null),
 }))
 vi.mock('@/features/appointments/services/dispatch-service', () => mockDispatch)
 
-// Driver list lives in store_settings.policies.delivery_drivers (Settings › LINE)
+// The dispatch window lists staff with LINE linked (owner 2026-11-29: jobs go to staff, no drivers)
+const mockLine = vi.hoisted(() => ({
+  listJobStaff: vi.fn(async () => ({ success: true, data: [] as Array<{ id: string; name: string }> })),
+}))
+vi.mock('@/app/actions/line', () => mockLine)
 import { setCachedPolicies } from '@/lib/db/policies'
 
 vi.mock('@/features/customers/services/customer-storage', () => ({
@@ -71,15 +75,15 @@ describe('MASTER Appointment & Work Order Flow Tests', () => {
     for (const write of [mockSupabase.addAppointment, mockSupabase.updateAppointment, mockSupabase.setAppointmentStatus]) {
       write.mockImplementation(async () => loadAppointments())
     }
-    mockDispatch.dispatchToDriver.mockImplementation(async () => ({ appointments: loadAppointments(), lineSent: false, lineNote: 'LINE อยู่ในโหมดทดสอบ ยังไม่ได้ส่งจริง', withdrawNote: '' }))
+    mockDispatch.dispatchToStaff.mockImplementation(async () => ({ appointments: loadAppointments(), lineSent: false, lineNote: 'LINE อยู่ในโหมดทดสอบ ยังไม่ได้ส่งจริง', withdrawNote: '' }))
     mockDispatch.recordWorkOrderStep.mockImplementation(async () => loadAppointments())
-    // the job is deleted / the driver taken off: the cache follows the server answer
+    // the job is deleted / the staff member taken off: the cache follows the server answer
     mockDispatch.deleteJob.mockImplementation(async (apt: Appointment) => {
       saveAppointments(loadAppointments().filter((a) => a.id !== apt.id))
       return { appointments: loadAppointments(), note: '', lineOk: true }
     })
-    mockDispatch.unassignDriver.mockImplementation(async (apt: Appointment) => {
-      saveAppointments(loadAppointments().map((a) => (a.id === apt.id ? { ...a, driverId: undefined, driverName: undefined, events: [...(a.events ?? []), { id: 'w', stage: 'WITHDRAW', status: 'DONE' }] } : a)))
+    mockDispatch.unassignJobStaff.mockImplementation(async (apt: Appointment) => {
+      saveAppointments(loadAppointments().map((a) => (a.id === apt.id ? { ...a, jobStaffId: undefined, jobStaffName: undefined, events: [...(a.events ?? []), { id: 'w', stage: 'WITHDRAW', status: 'DONE' }] } : a)))
       return { appointments: loadAppointments(), note: 'แจ้งพนักงานทาง LINE แล้ว', lineOk: true }
     })
   })
@@ -216,7 +220,7 @@ describe('MASTER Appointment & Work Order Flow Tests', () => {
     fireEvent.click(within(panel).getByRole('button', { name: 'สั่งงาน' }))
 
     const dialog = screen.getByRole('dialog')
-    expect(within(dialog).getByText('ยังไม่มีข้อมูลพนักงาน')).toBeDefined()
+    expect(await within(dialog).findByText('ยังไม่มีพนักงานที่ผูก LINE')).toBeDefined()
     // The สั่งงาน button itself sends to LINE: no separate "ช่องทางส่งงาน" box (owner 2026-11-10), no LINE Notify
     expect(within(dialog).queryByText('ช่องทางส่งงาน')).toBeNull()
     expect(within(dialog).queryByText(/LINE Notify/)).toBeNull()
@@ -224,11 +228,11 @@ describe('MASTER Appointment & Work Order Flow Tests', () => {
     expect(within(dialog).getByTestId('job-date').textContent).toBe('25/09/2569')
     expect(within(dialog).getByTestId('job-time').textContent).toBe('09:00 น.')
 
-    const modalDispatchBtn = within(dialog).getByRole('button', { name: /สั่งงาน \(ยังไม่มีข้อมูลพนักงาน\)/ }) as HTMLButtonElement
+    const modalDispatchBtn = within(dialog).getByRole('button', { name: /สั่งงาน \(ยังไม่มีพนักงานที่ผูก LINE\)/ }) as HTMLButtonElement
     expect(modalDispatchBtn.disabled).toBe(true)
     fireEvent.click(modalDispatchBtn)
     expect(mockSupabase.updateAppointment).not.toHaveBeenCalled()
-    expect(mockDispatch.dispatchToDriver).not.toHaveBeenCalled()
+    expect(mockDispatch.dispatchToStaff).not.toHaveBeenCalled()
     expect(mockSupabase.setAppointmentStatus).not.toHaveBeenCalled()
 
     const stored = loadAppointments()
@@ -285,7 +289,7 @@ describe('MASTER Appointment & Work Order Flow Tests', () => {
             issues: 'ไม่มีปัญหา',
             images: ['https://example.com/img1.jpg'],
           },
-          { id: 'ev-2', stage: 'ARRIVED', status: 'PENDING', by: 'คนขับ นพดล', timestamp: '2026-09-25 10:15', issues: 'ติดรอหน้าไซด์งาน 15 นาที' },
+          { id: 'ev-2', stage: 'ARRIVED', status: 'PENDING', by: 'พนักงาน นพดล', timestamp: '2026-09-25 10:15', issues: 'ติดรอหน้าไซด์งาน 15 นาที' },
         ],
       },
     ])
@@ -297,7 +301,7 @@ describe('MASTER Appointment & Work Order Flow Tests', () => {
     expect(within(panel).getByText('จำนวนจริง: 10')).toBeDefined()
     expect(within(panel).getByText('ปัญหา: ไม่มีปัญหา')).toBeDefined()
     expect((within(panel).getByAltText('event-img-0') as HTMLImageElement).src).toBe('https://example.com/img1.jpg')
-    expect(within(panel).getByText('โดย คนขับ นพดล')).toBeDefined()
+    expect(within(panel).getByText('โดย พนักงาน นพดล')).toBeDefined()
     expect(within(panel).getByText('ปัญหา: ติดรอหน้าไซด์งาน 15 นาที')).toBeDefined()
     expect(within(panel).getAllByText('ยังไม่มีข้อมูล').length).toBe(7)
     // row = step | time | status, from the recorded events only
@@ -363,16 +367,11 @@ describe('MASTER Appointment & Work Order Flow Tests', () => {
     await waitFor(() => expect(screen.queryByText('งาน E')).toBeNull())
     expect(screen.queryByRole('complementary', { name: 'รายละเอียดงาน' })).toBeNull()
     expect(mockSupabase.setAppointmentStatus).not.toHaveBeenCalled()
-    expect(mockDispatch.unassignDriver).not.toHaveBeenCalled()
+    expect(mockDispatch.unassignJobStaff).not.toHaveBeenCalled()
   })
 
-  it('สั่งงาน: เลือกคนขับจากทะเบียน (ไม่ใช่ผู้ใช้ระบบ) -> บันทึกคนขับ + ขั้น "สั่งงาน" และไม่อ้างว่าส่ง LINE แล้ว', async () => {
-    setCachedPolicies({
-      delivery_drivers: [
-        { id: 'D001', name: 'สมชาย', phone: '0812345678', active: true },
-        { id: 'D002', name: 'ปิดแล้ว', active: false },
-      ],
-    })
+  it('สั่งงาน: เลือกพนักงานที่ผูก LINE -> บันทึกพนักงาน + ขั้น "สั่งงาน" และไม่อ้างว่าส่ง LINE แล้ว', async () => {
+    mockLine.listJobStaff.mockResolvedValueOnce({ success: true, data: [{ id: '11111111-1111-4111-8111-111111111111', name: 'สมชาย' }] })
     calendarDay.value = '2026-10-10'
     saveAppointments([
       {
@@ -390,17 +389,16 @@ describe('MASTER Appointment & Work Order Flow Tests', () => {
     fireEvent.click(within(panel).getByRole('button', { name: 'สั่งงาน' }))
 
     const dialog = screen.getByRole('dialog')
-    fireEvent.click(await within(dialog).findByText('เลือกคนขับ'))
-    expect(screen.queryByText('ปิดแล้ว')).toBeNull() // switched-off drivers are not offered
+    fireEvent.click(await within(dialog).findByText('เลือกพนักงาน'))
     fireEvent.click(await screen.findByText('สมชาย'))
     const send = within(dialog).getByRole('button', { name: 'สั่งงาน' }) as HTMLButtonElement
     expect(send.disabled).toBe(false)
     fireEvent.click(send)
 
-    await waitFor(() => expect(mockDispatch.dispatchToDriver).toHaveBeenCalledTimes(1))
-    const [apt, driver] = mockDispatch.dispatchToDriver.mock.calls[0] as [Appointment, { id: string; name: string }]
+    await waitFor(() => expect(mockDispatch.dispatchToStaff).toHaveBeenCalledTimes(1))
+    const [apt, staff] = mockDispatch.dispatchToStaff.mock.calls[0] as [Appointment, { id: string; name: string }]
     expect(apt.id).toBe('aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee')
-    expect(driver).toMatchObject({ id: 'D001', name: 'สมชาย' }) // a driver code, never a profiles.id
+    expect(staff).toEqual({ id: '11111111-1111-4111-8111-111111111111', name: 'สมชาย' }) // the staff member's app user
     expect(mockSupabase.updateAppointment).not.toHaveBeenCalled() // details are not re-saved by a dispatch
     // LINE is not claimed as sent unless the LINE API answered OK
     await waitFor(() => expect(mockToast).toHaveBeenCalledWith('บันทึกการสั่งงานแล้ว', expect.stringContaining('ยังไม่ได้ส่งทาง LINE (LINE อยู่ในโหมดทดสอบ'), 'SUCCESS'))
@@ -427,12 +425,12 @@ describe('MASTER Appointment & Work Order Flow Tests', () => {
     for (const name of ['ยกเลิกงาน', 'ปิดงาน']) expect(within(panel).getByRole('button', { name })).toBeDefined()
     const row = (key: string) => panel.querySelector(`[data-stage-key="${key}"]`) as HTMLElement
     expect(within(row('ACCEPT')).getByText('โดย คนใหม่ (LINE)')).toBeDefined()
-    expect(within(row('PREPARE')).getByText('ยังไม่มีข้อมูล')).toBeDefined() // the old driver's step is history, not this dispatch
+    expect(within(row('PREPARE')).getByText('ยังไม่มีข้อมูล')).toBeDefined() // the earlier staff member's step is history, not this dispatch
   })
 
   it('สถานะ › ยกเลิกงาน: ถอนงานจากพนักงาน งานยังอยู่ กลับมาสั่งงานใหม่ได้ (ไม่ลบงาน)', async () => {
     saveAppointments([
-      { id: 'apt-7', title: 'งาน F', customerName: 'ค', date: '2026-09-25', startTime: '09:00', type: 'DELIVERY', status: 'SCHEDULED', driverId: 'D001', driverName: 'สมชาย', events: [{ id: 'd', stage: 'DISPATCH', status: 'DONE' }] },
+      { id: 'apt-7', title: 'งาน F', customerName: 'ค', date: '2026-09-25', startTime: '09:00', type: 'DELIVERY', status: 'SCHEDULED', jobStaffId: '11111111-1111-4111-8111-111111111111', jobStaffName: 'สมชาย', events: [{ id: 'd', stage: 'DISPATCH', status: 'DONE' }] },
     ])
     render(<AppointmentsPage />)
     const panel = await openJob('งาน F', 'สถานะ')
@@ -443,14 +441,14 @@ describe('MASTER Appointment & Work Order Flow Tests', () => {
     fireEvent.click(within(panel).getByRole('button', { name: 'ยกเลิกงาน' }))
     expect(within(panel).getByText(/ถอนงานจากพนักงานคนนี้/)).toBeDefined()
     fireEvent.click(within(panel).getByRole('button', { name: 'ยืนยันถอนงาน' }))
-    await waitFor(() => expect(mockDispatch.unassignDriver).toHaveBeenCalledWith(expect.objectContaining({ id: 'apt-7' })))
+    await waitFor(() => expect(mockDispatch.unassignJobStaff).toHaveBeenCalledWith(expect.objectContaining({ id: 'apt-7' })))
     await waitFor(() => expect(mockToast).toHaveBeenCalledWith('แจ้งพนักงานทาง LINE', 'แจ้งพนักงานทาง LINE แล้ว', 'INFO'))
-    // the job stays, without a driver: back to waiting, ยกเลิกงาน (status tab) is off until a new dispatch
+    // the job stays, without a staff member: back to waiting, ยกเลิกงาน (status tab) is off until a new dispatch
     expect(within(panel).queryByTestId('job-status')).toBeNull() // status tab: no duplicate title / status box
     fireEvent.click(within(panel).getByRole('button', { name: 'รายละเอียด' }))
     expect(within(panel).getByTestId('job-status').textContent).toBe('เลยกำหนด')
     fireEvent.click(within(panel).getByRole('button', { name: 'สถานะ' }))
-    expect(within(panel).queryByText(/ผู้รับผิดชอบ/)).toBeNull() // no driver: the line is not shown
+    expect(within(panel).queryByText(/ผู้รับผิดชอบ/)).toBeNull() // nobody on the job: the line is not shown
     expect((within(panel).getByRole('button', { name: 'ยกเลิกงาน' }) as HTMLButtonElement).disabled).toBe(true)
     expect(mockDispatch.deleteJob).not.toHaveBeenCalled()
     expect(mockSupabase.setAppointmentStatus).not.toHaveBeenCalled()
@@ -478,23 +476,16 @@ describe('MASTER Appointment & Work Order Flow Tests', () => {
   })
 })
 
-describe('Driver list (ทะเบียนคนขับ)', () => {
-  it('reads only valid drivers, numbers new drivers D001, D002 … and keeps the driver in work_order', async () => {
-    const { setCachedPolicies } = await import('@/lib/db/policies')
-    const { loadDrivers, nextDriverId } = await import('@/features/appointments/services/driver-registry')
+describe('Staff on the job (work_order.staff)', () => {
+  it('keeps the staff member the job was sent to in work_order', async () => {
     const { dbAppointmentToDomain } = await import('@/features/appointments/services/appointment-storage')
-    setCachedPolicies({ delivery_drivers: [{ id: 'D001', name: 'สมชาย' }, { id: '', name: 'x' }, 'junk', { id: 'D007', name: 'แดง', active: false }] })
-    const list = loadDrivers()
-    expect(list.map((d) => [d.id, d.active])).toEqual([['D001', true], ['D007', false]])
-    expect(nextDriverId(list)).toBe('D008')
-    expect(nextDriverId([])).toBe('D001')
     const apt = dbAppointmentToDomain({
       id: 'a', appointment_no: 'AP1', appointment_type: 'DELIVERY', customer_id: null, bill_id: null, related_entity_type: null,
       related_entity_id: null, title: 't', description: null, start_datetime: '2026-10-10T02:00:00Z', end_datetime: '2026-10-10T03:00:00Z',
       location: null, contact_name: null, contact_phone: null, assigned_user_id: null, priority: 'NORMAL', status: 'SCHEDULED',
-      work_order: { events: [], driver: { id: 'D001', name: 'สมชาย' } }, created_at: '2026-10-09T00:00:00Z',
+      work_order: { events: [], staff: { id: '11111111-1111-4111-8111-111111111111', name: 'สมชาย' } }, created_at: '2026-10-09T00:00:00Z',
     } as Parameters<typeof dbAppointmentToDomain>[0])
-    expect(apt).toMatchObject({ driverId: 'D001', driverName: 'สมชาย' })
+    expect(apt).toMatchObject({ jobStaffId: '11111111-1111-4111-8111-111111111111', jobStaffName: 'สมชาย' })
   })
 
 })

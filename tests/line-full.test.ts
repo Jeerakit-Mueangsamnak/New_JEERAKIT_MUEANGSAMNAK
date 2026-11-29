@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { verifyLiffIdToken } from '@/lib/line/liff'
 import { assertValidMessages } from '@/lib/line/messages'
-import { driverTaskMessages } from '@/lib/line/templates'
+import { jobTaskMessages } from '@/lib/line/templates'
 import { reminderMessages, runLineCron, type CronStore, type ReminderRow } from '@/lib/line/cron'
 import { validateLinePolicy } from '@/lib/line/policy'
 import { LINE_REMINDER_RULES } from '@/lib/line/config'
@@ -37,8 +37,8 @@ describe('LIFF ID token check', () => {
 })
 
 describe('flex messages', () => {
-  it('driver job card: รับงาน first, map and call buttons from the appointment', () => {
-    const [m] = driverTaskMessages(TASK, { ผู้สั่ง: 'เจ้าของ', เรื่อง: 'ส่งเต็นท์' }, undefined, {
+  it('staff job card: รับงาน first, map and call buttons from the appointment', () => {
+    const [m] = jobTaskMessages(TASK, { ผู้สั่ง: 'เจ้าของ', เรื่อง: 'ส่งเต็นท์' }, undefined, {
       when: '1 พ.ย. 2569 09:00',
       customer: 'มานี',
       phone: '081-234-5678',
@@ -122,13 +122,13 @@ describe('scheduler round', () => {
     return store
   }
 
-  it('scan → staff notices → customer reminders → driver reminders, queue only in mock mode', async () => {
+  it('scan → staff notices → customer reminders → job accept reminders, queue only in mock mode', async () => {
     const store = fakeStore()
     const r = await runLineCron({ store, shop: SHOP, provider: null })
     expect(r).toMatchObject({ scanned: 3, notices: 2, reminders: 1, acceptReminders: 1, errors: 0, outbox: null })
     expect(store.claim).not.toHaveBeenCalled()
-    const driverMsg = JSON.stringify((store.enqueueServer as ReturnType<typeof vi.fn>).mock.calls[1][0].messages)
-    expect(driverMsg).toContain(`action=ACCEPT`)
+    const jobMsg = JSON.stringify((store.enqueueServer as ReturnType<typeof vi.fn>).mock.calls[1][0].messages)
+    expect(jobMsg).toContain(`action=ACCEPT`)
   })
 
   it('a second round queues nothing new, and one failing step does not stop the others', async () => {
@@ -173,7 +173,7 @@ describe('webhook → job progress', () => {
     ])
   })
 
-  it('a failing notice never breaks the driver reply', async () => {
+  it('a failing notice never breaks the staff member reply', async () => {
     const provider = new MockLineProvider()
     const store: WebhookStore = {
       recordEvent: vi.fn(async () => ({ duplicate: false, status: 'LINKED' as const })),
