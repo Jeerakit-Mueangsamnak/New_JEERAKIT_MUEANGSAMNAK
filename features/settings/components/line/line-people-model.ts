@@ -55,7 +55,7 @@ export function linkPill(p: LinePerson): Pill {
 export function kindPill(p: LinePerson): Pill {
   if (p.status === 'LINKED') {
     if (p.customer_id) return { text: 'ลูกค้า', tone: 'violet' }
-    if (p.profile_id) return { text: 'พนักงาน', tone: 'violet' }
+    if (p.profile_id || p.staff_id) return { text: 'พนักงาน', tone: 'violet' }
   }
   return { text: 'บุคคลทั่วไป', tone: 'slate' }
 }

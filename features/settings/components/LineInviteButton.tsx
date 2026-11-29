@@ -17,7 +17,7 @@ import { useAuth } from '@/features/auth/contexts/AuthContext'
  * typed in the OA chat when LIFF is not set up yet.
  */
 
-const KIND_LABEL: Record<LineInviteKind, string> = { STAFF: 'พนักงาน', CUSTOMER: 'ลูกค้า' }
+const KIND_LABEL: Record<LineInviteKind, string> = { STAFF: 'พนักงาน', TEAM: 'พนักงาน', CUSTOMER: 'ลูกค้า' }
 
 export function LineInviteButton({ kind, target, name, disabled }: { kind: LineInviteKind; target: string; name: string; disabled?: boolean }) {
   const { user } = useAuth()

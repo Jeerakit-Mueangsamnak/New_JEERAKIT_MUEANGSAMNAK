@@ -140,10 +140,11 @@ export function pngSize(bytes: Uint8Array): { width: number; height: number } | 
 }
 
 /** Who a person is for the menu: only what the shop has confirmed (a linked customer / owner / staff), else general. */
-export function richMenuKindOf(c: { status: string; customer_id?: string | null; profile_id?: string | null; role?: string | null }): RichMenuKind {
+export function richMenuKindOf(c: { status: string; customer_id?: string | null; profile_id?: string | null; staff_id?: string | null; role?: string | null }): RichMenuKind {
   if (c.status === 'LINKED') {
     if (c.customer_id) return 'CUSTOMER'
     if (c.profile_id) return c.role === 'OWNER' ? 'OWNER' : 'STAFF'
+    if (c.staff_id) return 'STAFF'
   }
   return 'GENERAL'
 }

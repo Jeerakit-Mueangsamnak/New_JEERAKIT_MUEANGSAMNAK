@@ -34,7 +34,7 @@ export interface LiffBindInput {
 export interface LiffBindResult {
   result: string
   name?: string
-  kind?: 'STAFF' | 'CUSTOMER'
+  kind?: 'STAFF' | 'TEAM' | 'CUSTOMER'
   needs_review?: boolean
 }
 

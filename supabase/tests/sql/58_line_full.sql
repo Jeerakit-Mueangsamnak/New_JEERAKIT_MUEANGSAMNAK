@@ -131,13 +131,13 @@ SELECT t.check('LF-RETRY', 'row is pending again with attempts reset',
 
 -- ---------------------------------------------------------------- staff job progress + accept reminder
 UPDATE public.appointments
-   SET work_order = jsonb_build_object('staff', jsonb_build_object('id', t.u('cashier'), 'name', 'Cashier'),
+   SET work_order = jsonb_build_object('staff', jsonb_build_object('id', t.staff('lfstaff'), 'name', 'Lfstaff'),
        'events', jsonb_build_array(jsonb_build_object('id', gen_random_uuid(), 'stage', 'DISPATCH', 'status', 'DONE', 'timestamp', now())))
  WHERE id = t.v('lf_apt')::uuid;
-SELECT t.set('lf_task', gen_random_uuid()::text);
+SELECT t.set('lf_task', gen_random_uuid()::text), t.set('u_lfstaff', t.job_link('lfstaff', '8'));
 SELECT t.ok('LF-JOB', 'job sent to the staff member', 'owner', format(
     $q$select public.line_task_create_job(%L::uuid, %L::uuid, 'ส่งชุดโต๊ะ', NULL, %L::uuid, %L::jsonb, 'lf-task-0001')$q$,
-    t.v('lf_task'), t.u('cashier'), t.v('lf_apt'), jsonb_build_array(jsonb_build_object('type', 'text', 'text', 'งาน ' || t.v('lf_task')))));
+    t.v('lf_task'), t.staff('lfstaff'), t.v('lf_apt'), jsonb_build_array(jsonb_build_object('type', 'text', 'text', 'งาน ' || t.v('lf_task')))));
 UPDATE public.line_tasks SET created_at = now() - interval '5 minutes' WHERE id = t.v('lf_task')::uuid;
 SELECT t.set('lf_late', (SELECT row_to_json(r)::text FROM public.line_job_accept_overdue() r WHERE r.task_id = t.v('lf_task')::uuid));
 SELECT t.check('LF-JOB', 'a job not accepted in time is returned for a reminder and the shop is told',
@@ -147,14 +147,15 @@ SELECT public.line_outbox_enqueue_server((t.v('lf_late')::jsonb ->> 'contact_id'
 SELECT t.check('LF-JOB', 'the accept reminder goes once',
     NOT EXISTS (SELECT 1 FROM public.line_job_accept_overdue() r WHERE r.task_id = t.v('lf_task')::uuid));
 SELECT t.check('LF-JOB', 'the staff member presses รับงาน',
-    public.line_task_postback('U' || repeat('a', 31) || '1', t.v('lf_task')::uuid, 'ACCEPT') ->> 'result' = 'ACCEPTED');
+    public.line_task_postback(t.v('u_lfstaff'), t.v('lf_task')::uuid, 'ACCEPT') ->> 'result' = 'ACCEPTED');
 SELECT t.set('lf_prog', public.line_task_progress(t.v('lf_task')::uuid, 'ACCEPT', 'รับงาน')::text);
 SELECT t.check('LF-JOB', 'progress names the customer when the step is switched on',
     t.v('lf_prog')::jsonb -> 'customer' ->> 'contact_id' = t.v('lf_cust_contact')
-    AND t.v('lf_prog')::jsonb ->> 'staff_name' = 'Cashier', t.v('lf_prog'));
+    AND t.v('lf_prog')::jsonb ->> 'staff_name' = 'Lfstaff', t.v('lf_prog'));
 SELECT t.check('LF-JOB', 'the shop gets an in-app notice of the step',
     EXISTS (SELECT 1 FROM public.notifications WHERE event_key = 'JOB_STEP:' || t.v('lf_task') || ':ACCEPT' AND recipient_menu = 'appointments'));
 SELECT t.check('LF-JOB', 'a step that is switched off tells only the shop',
     public.line_task_progress(t.v('lf_task')::uuid, 'PREPARE', 'เตรียม') -> 'customer' = 'null'::jsonb);
 
 UPDATE public.store_settings SET policies = t.v('lf_policies_before')::jsonb WHERE singleton;
+SELECT t.job_unlink('lfstaff');

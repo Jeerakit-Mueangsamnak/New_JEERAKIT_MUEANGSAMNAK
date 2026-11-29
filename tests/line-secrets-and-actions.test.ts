@@ -99,7 +99,7 @@ describe('LINE actions: permission and invalid input', () => {
     expect((await queueLineMessage({ ...ok, text: '   ' })).success).toBe(false)
     expect((await queueLineMessage({ ...ok, text: 'ก'.repeat(5001) })).success).toBe(false)
     expect((await queueLineMessage({ ...ok, idempotencyKey: 'short' })).success).toBe(false)
-    expect((await createLineTask({ assigneeId: ok.contactId, title: ' ', idempotencyKey: 'click-00000002' })).success).toBe(false)
+    expect((await createLineTask({ staffId: ok.contactId, title: ' ', idempotencyKey: 'click-00000002' })).success).toBe(false)
     expect((await createCustomerLineLinkCode('not-uuid')).success).toBe(false)
     expect((await cancelLineTask('not-uuid')).error).toBe('ไม่พบงานนี้')
     expect(db.rpc).not.toHaveBeenCalled()
@@ -113,7 +113,7 @@ describe('LINE actions: permission and invalid input', () => {
     db.rpc.mockResolvedValueOnce({ data: null, error: { message: 'LINE_RECIPIENT_MISMATCH' } })
     expect((await queueLineMessage(input)).error).toBe('ผู้รับไม่ตรงกับลูกค้าหรือผู้รับผิดชอบของรายการนี้')
     db.rpc.mockResolvedValueOnce({ data: null, error: { message: 'FORBIDDEN: OWNER only' } })
-    expect((await createLineTask({ assigneeId: input.contactId, title: 'ส่งของ', idempotencyKey: 'click-00000004' })).error).toBe('เฉพาะเจ้าของร้านเท่านั้น')
+    expect((await createLineTask({ staffId: input.contactId, title: 'ส่งของ', idempotencyKey: 'click-00000004' })).error).toBe('เฉพาะเจ้าของร้านเท่านั้น')
   })
 
   it('a repeated press passes the same key so the database returns the first delivery', async () => {
@@ -131,7 +131,7 @@ describe('LINE actions: permission and invalid input', () => {
   it('task creation sends a pre-made task id that the LINE buttons carry', async () => {
     const { createLineTask } = await import('@/app/actions/line')
     db.rpc.mockResolvedValueOnce({ data: { task_id: 't', duplicate: false }, error: null })
-    await createLineTask({ assigneeId: '9d0f2a52-7d1c-4d6e-8f0e-111111111111', title: 'ส่งของ', idempotencyKey: 'click-00000006' })
+    await createLineTask({ staffId: '9d0f2a52-7d1c-4d6e-8f0e-111111111111', title: 'ส่งของ', idempotencyKey: 'click-00000006' })
     const [fn, args] = db.rpc.mock.calls[0]
     expect(fn).toBe('line_task_create')
     expect(JSON.stringify(args.p_messages)).toContain(`task=${args.p_task_id}&action=ACCEPT`)

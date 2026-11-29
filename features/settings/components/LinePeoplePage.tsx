@@ -57,6 +57,7 @@ import { LineSlipsPanel } from '@/features/settings/components/line/LineSlipsPan
 import { LineMemberRemind, type MemberRemindRequest } from '@/features/settings/components/line/LineMemberRemind'
 import { LINE_REMINDER_RULES } from '@/lib/line/config'
 import { LineTasksPanel } from '@/features/settings/components/line/LineTasksPanel'
+import { ShopStaffPanel } from '@/features/settings/components/ShopStaffPanel'
 import { LineAuditPanel } from '@/features/settings/components/line/LineAuditPanel'
 import { LineRichMenuSettings } from '@/features/settings/components/line/LineRichMenuSettings'
 import { useAutoRefresh } from '@/features/settings/hooks/useAutoRefresh'
@@ -97,7 +98,7 @@ const MEMBER_GROUPS: ReadonlyArray<{ value: MemberGroup; label: string }> = [
 
 /** The buttons on the right of สมาชิก: shown for the group picked; each opens its list in a window. Customer reminders
  *  are the topic buttons under แจ้งเตือนลูกค้า (LINE_REMINDER_RULES), sent to the customer picked in the table. */
-type SendAction = 'SLIPS' | 'TASKS'
+type SendAction = 'SLIPS' | 'TASKS' | 'STAFF_LIST'
 const SEND_GROUPS: ReadonlyArray<{ group: MemberGroup; actions: ReadonlyArray<{ id: SendAction; label: string; icon: ReactNode; variant: 'share' | 'info'; ownerOnly?: boolean }> }> = [
   {
     group: 'CUSTOMERS',
@@ -109,6 +110,8 @@ const SEND_GROUPS: ReadonlyArray<{ group: MemberGroup; actions: ReadonlyArray<{ 
     group: 'TEAM',
     actions: [
       { id: 'TASKS', label: 'สั่งงานด่วน', icon: icon(ClipboardList), variant: 'share' },
+      // the shop's staff (no app account, owner 2026-11-29): EMP codes and their LINE links
+      { id: 'STAFF_LIST', label: 'รายชื่อพนักงาน', icon: icon(Users), variant: 'info', ownerOnly: true },
     ],
   },
 ]
@@ -162,7 +165,7 @@ type Place =
 function placeOf(view: string): Place {
   if ((CONFIRM_VIEWS as readonly string[]).includes(view)) return { tab: 'MANAGE', confirm: view as ConfirmView }
   if (view === 'CUSTOMERS' || view === 'LINKED' || view === 'OVERVIEW') return { tab: 'PEOPLE' }
-  if (view === 'SLIPS' || view === 'TASKS') return { tab: 'PEOPLE', send: view }
+  if (view === 'SLIPS' || view === 'TASKS' || view === 'STAFF_LIST') return { tab: 'PEOPLE', send: view }
   if (view === 'MANUAL') return { tab: 'PEOPLE' }
   if (view === 'MSG_STAFF') return { tab: 'MESSAGES', pick: 'STAFF' }
   if (view === 'MSG_OWNER') return { tab: 'MESSAGES', pick: 'OWNER' }
@@ -503,6 +506,7 @@ export function LinePeoplePage() {
         <AppModalBody noPadding className="h-[75vh] flex flex-col">
           {send?.id === 'SLIPS' && <LineSlipsPanel tabs={null} />}
           {send?.id === 'TASKS' && <LineTasksPanel tabs={null} />}
+          {send?.id === 'STAFF_LIST' && <ShopStaffPanel tabs={null} />}
         </AppModalBody>
       </AppModal>
 

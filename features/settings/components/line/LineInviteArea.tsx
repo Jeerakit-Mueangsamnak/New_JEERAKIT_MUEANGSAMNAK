@@ -6,27 +6,22 @@ import { CustomerAutocomplete } from '@/components/common/CustomerAutocomplete'
 import { CustomSelect } from '@/components/common/CustomSelect'
 import { LineInviteButton } from '@/features/settings/components/LineInviteButton'
 import { loadCustomers } from '@/features/customers/services/customer-storage'
-import { createClient } from '@/lib/supabase/client'
+import { rpc } from '@/lib/db/rpc'
+import type { ShopStaff } from '@/features/settings/components/ShopStaffPanel'
 import type { Customer } from '@/lib/types/rental-pos'
 
 /**
  * LINE › ยืนยัน & จัดการ › สร้างลิงก์ผูก LINE (owner 2026-11-26). Customers and staff take different values:
- * a customer = one customer record; staff = one app user (พนักงานร้าน).
- * The link itself is the same single-use LIFF invite (LineInviteButton).
+ * a customer = one customer record; staff = one staff member of the shop's list (EMP code, no app account,
+ * owner 2026-11-29). The link itself is the same single-use LIFF invite (LineInviteButton).
  */
-interface Member {
-  id: string
-  display_name: string | null
-  username: string | null
-}
-
 const BOX = 'rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/60 dark:bg-slate-900/40 p-2 flex flex-col gap-2 min-w-0'
 const TITLE = 'flex items-center gap-1.5 text-xs font-bold text-slate-900 dark:text-slate-100'
 
 export function LineInviteArea() {
   const [customers, setCustomers] = useState<Customer[]>([])
   const [customer, setCustomer] = useState<Customer | null>(null)
-  const [members, setMembers] = useState<Member[]>([])
+  const [staff, setStaff] = useState<ShopStaff[]>([])
   const [personId, setPersonId] = useState('')
 
   useEffect(() => {
@@ -38,17 +33,19 @@ export function LineInviteArea() {
 
   useEffect(() => {
     let alive = true
-    void createClient()
-      .rpc('member_directory')
-      .then(({ data }) => {
-        if (alive) setMembers((data as Member[] | null) ?? [])
+    rpc<ShopStaff[]>('shop_staff_list')
+      .then((list) => {
+        if (alive) setStaff(list.filter((s) => s.active && !s.contact))
+      })
+      .catch(() => {
+        if (alive) setStaff([])
       })
     return () => {
       alive = false
     }
   }, [])
 
-  const people = members.map((m) => ({ value: m.id, label: m.display_name || m.username || 'ไม่ระบุชื่อ' }))
+  const people = staff.map((s) => ({ value: s.id, label: `${s.staff_code} · ${s.name}` }))
   const person = people.find((p) => p.value === personId) ?? null
 
   return (
@@ -79,7 +76,7 @@ export function LineInviteArea() {
           <div className="flex-1 min-w-0">
             <CustomSelect value={personId} ariaLabel="เลือกพนักงาน" placeholder="เลือกรายชื่อ" searchable onChange={(v) => setPersonId(String(v))} options={people} />
           </div>
-          <LineInviteButton kind="STAFF" target={person?.value ?? ''} name={person?.label ?? ''} disabled={!person} />
+          <LineInviteButton kind="TEAM" target={person?.value ?? ''} name={person?.label ?? ''} disabled={!person} />
         </div>
       </div>
     </div>

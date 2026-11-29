@@ -74,7 +74,7 @@ SELECT public._notify('APPOINTMENT_DUE:' || t.v('job_other'), 'APPOINTMENT_DUE',
 INSERT INTO public.line_deliveries (contact_id, source_type, source_id, notification_id, template_key, messages, dedupe_key)
 SELECT c.id, 'NOTIFICATION', t.v('job_n')::uuid, n.id, 'STAFF_NOTICE', '[{"type":"text","text":"x"}]'::jsonb, 'S:test-notice-' || n.id
   FROM public.notifications n, public.line_contacts c
- WHERE n.entity_id = t.v('job_n')::uuid AND c.profile_id = t.u('finance') AND c.status = 'LINKED' LIMIT 1;
+ WHERE n.entity_id = t.v('job_n')::uuid AND c.staff_id = t.staff('finance') AND c.status = 'LINKED' LIMIT 1;
 SELECT t.check('DEL-NOTICE', 'setup: a LINE copy of the notice is waiting',
     EXISTS (SELECT 1 FROM public.line_deliveries d JOIN public.notifications n ON n.id = d.notification_id
              WHERE n.entity_id = t.v('job_n')::uuid AND d.status = 'PENDING'));
@@ -99,11 +99,11 @@ SELECT t.check('DEL-NOTICE', 'the same notice is not created again after the del
     (SELECT count(*) FROM public.notifications WHERE entity_id = t.v('job_n')::uuid) = 1
     AND (SELECT status FROM public.notifications WHERE entity_id = t.v('job_n')::uuid) = 'EXPIRED');
 SELECT t.check('DEL-NOTICE', 'an ended notice is never queued to LINE again',
-    public.line_outbox_enqueue_system((SELECT id FROM public.line_contacts WHERE profile_id = t.u('finance') AND status = 'LINKED'), 'NOTIFICATION', t.v('job_n')::uuid,
+    public.line_outbox_enqueue_system((SELECT id FROM public.line_contacts WHERE staff_id = t.staff('finance') AND status = 'LINKED'), 'NOTIFICATION', t.v('job_n')::uuid,
         (SELECT id FROM public.notifications WHERE entity_id = t.v('job_n')::uuid), 'STAFF_NOTICE',
         '[{"type":"text","text":"x"}]'::jsonb, 'again-' || t.v('job_n')) ->> 'skipped' = 'NOTIFICATION_ENDED');
 SELECT t.check('DEL-NOTICE', 'a notice of a job that still exists is still queued',
-    public.line_outbox_enqueue_system((SELECT id FROM public.line_contacts WHERE profile_id = t.u('finance') AND status = 'LINKED'), 'NOTIFICATION', t.v('job_other')::uuid,
+    public.line_outbox_enqueue_system((SELECT id FROM public.line_contacts WHERE staff_id = t.staff('finance') AND status = 'LINKED'), 'NOTIFICATION', t.v('job_other')::uuid,
         (SELECT id FROM public.notifications WHERE entity_id = t.v('job_other')::uuid), 'STAFF_NOTICE',
         '[{"type":"text","text":"x"}]'::jsonb, 'other-' || t.v('job_other')) ->> 'delivery_id' IS NOT NULL);
 SELECT t.check('DEL-NOTICE', 'the daily scan skips the deleted job (it is gone from appointments)',

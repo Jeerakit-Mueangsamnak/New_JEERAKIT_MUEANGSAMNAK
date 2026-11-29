@@ -10,14 +10,15 @@ import { postLiff, useLiff, type Liff } from '@/lib/line/use-liff'
 
 /**
  * Invite link page (LIFF), opened in the LINE app from https://liff.line.me/<LIFF id>/bind?t=<code>&k=<kind>.
- * The person types their name (+ phone for a customer) and LINE ID; the LINE userId is never
+ * The person types their name (+ phone for a customer or a staff member of the list) and LINE ID; the LINE userId is never
  * typed: the server reads it from the LIFF ID token after LINE verified it.
  */
 
 type Phase = 'loading' | 'form' | 'sending' | 'done' | 'error'
 
 const KIND_TITLE: Record<LineInviteKind, string> = {
-  STAFF: 'ยืนยันตัวตนพนักงาน',
+  STAFF: 'ยืนยันตัวตนผู้ใช้ระบบ',
+  TEAM: 'ยืนยันตัวตนพนักงาน',
   CUSTOMER: 'ยืนยันตัวตนลูกค้า',
 }
 
@@ -59,7 +60,7 @@ export default function LineBindPage() {
       if (cancelled) return
       setLiff(sdk)
       setCode(t)
-      setKind(k === 'CUSTOMER' ? k : 'STAFF')
+      setKind(k === 'CUSTOMER' || k === 'TEAM' ? k : 'STAFF')
       setIsFriend(friendship ? friendship.friendFlag : null)
       setName(profile?.displayName ?? '')
       setPhase('form')
@@ -104,7 +105,7 @@ export default function LineBindPage() {
               </label>
               <input id="bind-name" required maxLength={200} value={name} onChange={(e) => setName(e.target.value)} className={SETTINGS_INPUT} />
             </div>
-            {kind === 'CUSTOMER' && (
+            {(kind === 'CUSTOMER' || kind === 'TEAM') && (
               <div>
                 <label className={SETTINGS_LABEL} htmlFor="bind-phone">
                   เบอร์โทร (เบอร์ที่ให้ไว้กับร้าน)

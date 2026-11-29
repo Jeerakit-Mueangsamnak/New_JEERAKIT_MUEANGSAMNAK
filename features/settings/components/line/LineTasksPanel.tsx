@@ -16,7 +16,7 @@ import { CustomSelect } from '@/components/common/CustomSelect'
 import { useToast } from '@/components/common/Toast'
 import { useAskText, useConfirm } from '@/components/common/ConfirmDialogProvider'
 import { createClient } from '@/lib/supabase/client'
-import { cancelLineTask, createLineTask, listLineTasks, setLineTaskStatus, type LineTaskRow, type LineTaskStatus } from '@/app/actions/line'
+import { cancelLineTask, createLineTask, listJobStaff, listLineTasks, setLineTaskStatus, type JobStaff, type LineTaskRow, type LineTaskStatus } from '@/app/actions/line'
 import { useAutoRefresh } from '@/features/settings/hooks/useAutoRefresh'
 import { PILL_TONE, thaiDateTime, type PillTone } from '@/features/settings/components/line/line-people-model'
 import { SETTINGS_INPUT, SETTINGS_INPUT_MONO, SETTINGS_LABEL } from '@/features/settings/components/settings-ui'
@@ -46,12 +46,6 @@ const SETTABLE: SettableStatus[] = ['SENT', 'ACCEPTED', 'DONE', 'ISSUE']
 const TASK_TYPES = ['จัดส่ง & ติดตั้ง', 'รับคืนสินค้า', 'เตรียมสต็อกสินค้า', 'ตรวจสอบหน้างาน']
 const TH = `px-2 ${DATA_TABLE_TH_CLASSES}`
 
-interface Staff {
-  id: string
-  name: string
-  linked: boolean
-}
-
 export function LineTasksPanel({ tabs }: { tabs: ReactNode }) {
   const { showToast } = useToast()
   const confirm = useConfirm()
@@ -60,7 +54,7 @@ export function LineTasksPanel({ tabs }: { tabs: ReactNode }) {
   const [rows, setRows] = useState<LineTaskRow[]>([])
   const [counts, setCounts] = useState<Record<Filter, number> | null>(null)
   const [error, setError] = useState<string | null>(null)
-  const [staff, setStaff] = useState<Staff[]>([])
+  const [staff, setStaff] = useState<JobStaff[]>([])
   const [assignee, setAssignee] = useState('')
   const [kind, setKind] = useState(TASK_TYPES[0])
   const [billNo, setBillNo] = useState('')
@@ -77,18 +71,12 @@ export function LineTasksPanel({ tabs }: { tabs: ReactNode }) {
   }, [filter])
   useAutoRefresh(load, 60_000)
 
-  // staff who can get a task: every member, the linked ones selectable (names only, through member_directory)
+  // staff who can get a task: the shop's staff list with LINE linked and confirmed (owner 2026-11-29: no app account)
   useEffect(() => {
-    const supabase = createClient()
-    void Promise.all([supabase.rpc('member_directory'), supabase.from('line_contacts').select('profile_id').eq('status', 'LINKED').not('profile_id', 'is', null)]).then(([p, c]) => {
-      const linked = new Set(((c.data as Array<{ profile_id: string }> | null) ?? []).map((x) => x.profile_id))
-      const list = ((p.data as Array<{ id: string; display_name: string | null; username: string | null }> | null) ?? []).map((s) => ({
-        id: s.id,
-        name: s.display_name || s.username || '-',
-        linked: linked.has(s.id),
-      }))
+    void listJobStaff().then((r) => {
+      const list = r.success && r.data ? r.data : []
       setStaff(list)
-      setAssignee((cur) => cur || list.find((s) => s.linked)?.id || '')
+      setAssignee((cur) => cur || list[0]?.id || '')
     })
   }, [])
 
@@ -109,7 +97,7 @@ export function LineTasksPanel({ tabs }: { tabs: ReactNode }) {
       }
       // the staff member reads the kind, the bill and the work in the LINE message (เรื่อง)
       const title = `${kind}${no ? ` · บิล ${no}` : ''}: ${text}`.slice(0, 200)
-      const r = await createLineTask({ assigneeId: assignee, title, detail: text, billId, idempotencyKey: `task-${crypto.randomUUID()}` })
+      const r = await createLineTask({ staffId: assignee, title, detail: text, billId, idempotencyKey: `task-${crypto.randomUUID()}` })
       if (!r.success || !r.data) return showToast('สั่งงานไม่สำเร็จ', r.error, 'ERROR')
       if (startAs === 'ACCEPTED') await setLineTaskStatus(r.data.task_id, 'ACCEPTED')
       showToast('ส่งงานเข้า LINE พนักงานแล้ว', staff.find((s) => s.id === assignee)?.name, 'SUCCESS')
@@ -179,7 +167,7 @@ export function LineTasksPanel({ tabs }: { tabs: ReactNode }) {
               value={assignee}
               onChange={(v) => setAssignee(String(v))}
               placeholder="ยังไม่มีพนักงานที่ผูก LINE"
-              options={staff.filter((s) => s.linked).map((s) => ({ value: s.id, label: s.name }))}
+              options={staff.map((s) => ({ value: s.id, label: s.code ? `${s.name} (${s.code})` : s.name }))}
             />
           </div>
           <div className="grid grid-cols-2 gap-2">

@@ -92,8 +92,9 @@ SELECT t.err('CARD', 'a card with any other link is refused', 'cashier', format(
 -- staff tasks
 SELECT t.set('u_cashier', t.lf_link('cashier', '9'));
 SELECT t.set('tk', gen_random_uuid()::text);
-SELECT t.ok('TASK', 'owner sends a task to cashier', 'owner', format($q$select public.line_task_create(%L::uuid, %L::uuid, 'ส่งของ', NULL, NULL, NULL, %L::jsonb, 'key-task-73-1')$q$,
-    t.v('tk'), t.u('cashier'), jsonb_build_array(jsonb_build_object('type', 'text', 'text', 'งาน ' || t.v('tk')))));
+SELECT t.set('u_tk_staff', t.job_link('tkstaff', '9'));
+SELECT t.ok('TASK', 'owner sends a task to a staff member', 'owner', format($q$select public.line_task_create(%L::uuid, %L::uuid, 'ส่งของ', NULL, NULL, NULL, %L::jsonb, 'key-task-73-1')$q$,
+    t.v('tk'), t.staff('tkstaff'), jsonb_build_array(jsonb_build_object('type', 'text', 'text', 'งาน ' || t.v('tk')))));
 SELECT t.ok('TASK', 'set ISSUE with a note', 'owner', format($q$select public.line_task_set_status(%L::uuid, 'ISSUE', 'รถเสีย')$q$, t.v('tk')));
 SELECT t.check('TASK', '... ISSUE + note', (SELECT status = 'ISSUE' AND issue_note = 'รถเสีย' FROM public.line_tasks WHERE id = t.v('tk')::uuid));
 SELECT t.ok('TASK', 'set DONE', 'cashier', format($q$select public.line_task_set_status(%L::uuid, 'DONE')$q$, t.v('tk')));
@@ -150,5 +151,5 @@ SELECT t.check('GRANTS', 'server-only functions are not for clients',
 
 -- put back what later files may read
 UPDATE public.line_contacts SET status = 'UNLINKED', profile_id = NULL, unlinked_at = now() WHERE line_user_id = t.v('ux');
-SELECT t.lf_unlink('owner'), t.lf_unlink('cashier');
+SELECT t.lf_unlink('owner'), t.lf_unlink('cashier'), t.job_unlink('tkstaff');
 UPDATE public.store_settings SET policies = t.v('sl_policies_before')::jsonb WHERE singleton;

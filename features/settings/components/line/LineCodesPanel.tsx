@@ -21,7 +21,7 @@ const STATE: Record<LineCodeRow['state'], { text: string; tone: PillTone }> = {
   REVOKED: { text: 'ยกเลิกแล้ว', tone: 'red' },
   EXPIRED: { text: 'หมดอายุ', tone: 'amber' },
 }
-const PURPOSE: Record<string, string> = { STAFF: 'พนักงาน', CUSTOMER: 'ลูกค้า' }
+const PURPOSE: Record<string, string> = { STAFF: 'ผู้ใช้ระบบ', TEAM: 'พนักงาน', CUSTOMER: 'ลูกค้า' }
 
 export function LineCodesPanel({ tabs }: { tabs: ReactNode }) {
   const { showToast } = useToast()

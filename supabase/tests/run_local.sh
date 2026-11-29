@@ -44,6 +44,8 @@ for _ in $(seq 1 90); do
 done
 
 echo "== build"
+# Supabase keeps its migration history here; a migration may record a row in it (20261129110000), as on Cloud.
+P -c "CREATE SCHEMA IF NOT EXISTS supabase_migrations; CREATE TABLE IF NOT EXISTS supabase_migrations.schema_migrations (version text PRIMARY KEY, statements text[], name text)"
 P --single-transaction < "$ROOT/supabase/auth-only/01_auth_profiles.sql"
 P --single-transaction < "$BASELINE" 2>&1 | grep -v 'already exists, skipping' || true
 # Local migrations made after the baseline, in name order (never applied to Cloud from here).

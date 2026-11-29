@@ -53,6 +53,8 @@ const ERRORS: Array<[RegExp, string]> = [
   [/^LINE_TASK_NOT_FOUND/, 'ไม่พบงานนี้'],
   [/^MEMBER_NOT_ACTIVE/, 'พนักงานคนนี้ยังไม่ได้รับอนุมัติหรือถูกระงับ'],
   [/^STAFF_NOT_DISPATCHED/, 'นัดหมายนี้สั่งงานให้พนักงานคนอื่นแล้ว กรุณารีเฟรช'],
+  [/^STAFF_NOT_ACTIVE/, 'พนักงานคนนี้ถูกระงับหรือไม่มีในรายชื่อพนักงาน'],
+  [/^LINE_STAFF_ALREADY_LINKED/, 'พนักงานคนนี้ผูก LINE แล้ว'],
   [/^APPOINTMENT_NOT_EDITABLE/, 'นัดหมายนี้ปิดไปแล้วหรือไม่พบในระบบ'],
   [/^APPOINTMENT_NOT_FOUND/, 'ไม่พบงานนี้ในระบบ อาจถูกลบไปแล้ว กรุณารีเฟรช'],
   [/^APPOINTMENT_NOT_DISPATCHED/, 'งานนี้ยังไม่ได้สั่งงานให้พนักงาน'],
@@ -313,16 +315,16 @@ async function runOutboxOnce(row: { id: string } | { task_id: string } | null): 
   }
 }
 
-/** Work order to a staff member (OWNER). The task id is created first so the buttons can carry it. */
+/** สั่งงานด่วน to a staff member of the shop's list (owner 2026-11-29: no app account). The task id is created first so the buttons can carry it. */
 export async function createLineTask(input: {
-  assigneeId: string
+  staffId: string
   title: string
   detail?: string
   billId?: string | null
   appointmentId?: string | null
   idempotencyKey: string
 }) {
-  if (!input || !UUID.test(input.assigneeId || '')) return bad('ไม่พบพนักงาน')
+  if (!input || !UUID.test(input.staffId || '')) return bad('ไม่พบพนักงาน')
   const title = (input.title ?? '').trim()
   if (!title || title.length > 200) return bad('กรุณาระบุเรื่อง (ไม่เกิน 200 ตัวอักษร)')
   if ((input.detail ?? '').length > 2000) return bad('รายละเอียดยาวเกินกำหนด')
@@ -349,7 +351,7 @@ export async function createLineTask(input: {
   }
   const created = await callRpc<{ task_id: string; duplicate: boolean }>('line_task_create', {
     p_task_id: taskId,
-    p_assignee_id: input.assigneeId,
+    p_staff_id: input.staffId,
     p_title: title,
     p_detail: input.detail?.trim() || null,
     p_bill_id: input.billId || null,
@@ -365,11 +367,30 @@ export async function createLineTask(input: {
 export interface JobStaff {
   id: string
   name: string
+  /** EMP001 …: the staff member's own code in the shop's list */
+  code?: string
 }
 
-/** Staff a job can be sent to (สั่งงาน): active, not the owner, LINE linked and reachable (owner 2026-11-29). */
+/** Staff a job or a quick task can be sent to: the shop's staff list, active, LINE linked and confirmed (owner 2026-11-29). */
 export async function listJobStaff() {
   return callRpc<JobStaff[]>('line_job_staff_list', {})
+}
+
+/**
+ * A single-use LINK- code for one staff member of the list (OWNER), like a customer's: the staff member sends it
+ * from their own LINE in the shop chat (QR / link) and the link waits for the shop to confirm.
+ */
+export async function createStaffLineLinkCode(staffId: string) {
+  if (!UUID.test(staffId || '')) return bad('ไม่พบพนักงาน')
+  const r = await callRpc<{ code: string; expires_at: string }>('line_link_code_create_staff', { p_staff_id: staffId })
+  if (!r.success || !r.data) return r as LineActionResult<never>
+  const supabase = await createServerSupabase()
+  const { data: shop } = await supabase.from('store_settings').select(SHOP_LINE_ID_COLUMN).eq('singleton', true).maybeSingle()
+  const lineId = (shop as ShopLineId | null)?.line_id ?? undefined
+  return {
+    success: true,
+    data: { code: r.data.code, expires_at: r.data.expires_at, oaUrl: lineOaMessageUrl(lineId, r.data.code) },
+  } as LineActionResult<{ code: string; expires_at: string; oaUrl: string | null }>
 }
 
 export interface JobDispatchResult {
@@ -569,11 +590,11 @@ export interface LineInviteResult {
 }
 
 /**
- * Invite link for one staff member (OWNER) or customer (members who serve customers).
+ * Invite link (OWNER) for one app member (STAFF), one staff member of the shop's list (TEAM) or one customer.
  * Single use; the database keeps only the hash and revokes an older open link.
  */
 export async function createLineInviteLink(kind: LineInviteKind, target: string): Promise<LineActionResult<LineInviteResult>> {
-  if (!['STAFF', 'CUSTOMER'].includes(kind)) return bad('คำขอไม่สมบูรณ์ กรุณาลองใหม่')
+  if (!['STAFF', 'TEAM', 'CUSTOMER'].includes(kind)) return bad('คำขอไม่สมบูรณ์ กรุณาลองใหม่')
   if (!UUID.test(target || '')) return bad('ไม่พบรายชื่อนี้')
   const r = await callRpc<{ code: string; expires_at: string }>('line_invite_create', { p_kind: kind, p_target: target })
   if (!r.success || !r.data) return r as LineActionResult<never>
@@ -730,6 +751,10 @@ export interface LinePerson {
   customer_phone: string | null
   profile_id: string | null
   profile_name: string | null
+  /** the shop's staff list (no app account, owner 2026-11-29) */
+  staff_id?: string | null
+  staff_name?: string | null
+  staff_code?: string | null
   linked_at: string | null
   unlinked_at: string | null
   unlink_reason: string | null

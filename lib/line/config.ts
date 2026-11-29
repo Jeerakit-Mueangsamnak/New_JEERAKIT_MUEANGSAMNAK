@@ -219,4 +219,5 @@ export type LineNumberOptionKey = keyof typeof LINE_NUMBER_OPTIONS
 export const LINE_SCHEDULE_NUMBER_KEYS: readonly LineNumberOptionKey[] = ['reminderHour', 'acceptTimeoutMinutes', 'linkInviteTtlHours']
 
 /** Who an invite link is for. */
-export type LineInviteKind = 'STAFF' | 'CUSTOMER'
+/** STAFF = an app member, TEAM = a staff member of the shop's list (no app account, owner 2026-11-29) */
+export type LineInviteKind = 'STAFF' | 'TEAM' | 'CUSTOMER'

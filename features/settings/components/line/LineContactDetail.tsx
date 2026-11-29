@@ -311,7 +311,7 @@ export function LineContactDetail({ person: p, isOwner, onClose, onChanged }: { 
               <Row label="เพิ่มเพื่อนเมื่อ">{thaiDateTime(p.followed_at)}</Row>
               <Row label="ลงทะเบียนเมื่อ">{p.register_payload?.submitted_at ? `${thaiDateTime(p.register_payload.submitted_at)}${channelText(p) ? ` · ${channelText(p)}` : ''}` : 'ยังไม่ทราบ'}</Row>
               <Row label="อนุมัติเมื่อ / โดย">{approvedRow ? `${thaiDateTime(approvedRow.created_at)} · ${approvedRow.actor}` : p.status === 'LINKED' ? `ผูกเมื่อ ${thaiDateTime(p.linked_at)}` : 'ยังไม่ทราบ'}</Row>
-              <Row label="ข้อมูลที่เชื่อมโยง">{p.customer_name ? `ลูกค้า ${p.customer_name}` : p.profile_name ? `พนักงาน ${p.profile_name}` : 'ยังไม่ผูกกับใคร'}</Row>
+              <Row label="ข้อมูลที่เชื่อมโยง">{p.customer_name ? `ลูกค้า ${p.customer_name}` : p.staff_name ? `พนักงาน ${p.staff_name}${p.staff_code ? ` (${p.staff_code})` : ''}` : p.profile_name ? `พนักงาน ${p.profile_name}` : 'ยังไม่ผูกกับใคร'}</Row>
               {p.register_note && <Row label="ข้อความจากร้าน / เหตุผล">{p.register_note}</Row>}
               {p.unlink_reason && <Row label="เหตุผลที่ยกเลิกผูก">{p.unlink_reason}</Row>}
             </div>

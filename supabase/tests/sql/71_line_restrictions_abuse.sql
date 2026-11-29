@@ -93,12 +93,12 @@ UPDATE public.line_tasks
    SET status='ACCEPTED', cancelled_at=NULL, cancel_reason=NULL
  WHERE id=t.v('lf_task')::uuid;
 UPDATE public.appointments
-   SET work_order=jsonb_set(work_order,'{staff,id}',to_jsonb(t.u('finance')))
+   SET work_order=jsonb_set(work_order,'{staff,id}',to_jsonb(t.staff('finance')))
  WHERE id=t.v('lf_apt')::uuid;
 SELECT t.check('LINE-JOB','a staff member no longer on the appointment no longer sees job details',
  public.line_job_detail(t.v('u931'),t.v('lf_task')::uuid)->>'result'='INVALID_STATE');
 UPDATE public.appointments
-   SET work_order=jsonb_set(work_order,'{staff,id}',to_jsonb(t.u('nomenu')))
+   SET work_order=jsonb_set(work_order,'{staff,id}',to_jsonb(t.staff('nomenu')))
  WHERE id=t.v('lf_apt')::uuid;
 -- Queued before restriction, leased, then restricted before push.
 SELECT t.set('abuse_msg_contact',(SELECT id::text FROM public.line_contacts WHERE line_user_id='U'||lpad(to_hex(71004),32,'0')));
