@@ -75,7 +75,8 @@ describe('ตั้งค่า LINE in คนใน LINE', () => {
     const save = screen.getByRole('button', { name: 'บันทึกการตั้งค่า' }) as HTMLButtonElement
     expect(save.disabled).toBe(true)
     await act(async () => {
-      fireEvent.click(screen.getByRole('switch', { name: 'เลยกำหนดคืน' }))
+      // the first card is แจ้งพนักงานทาง LINE; the due-date rules of staff come after it with the same names
+      fireEvent.click(screen.getAllByRole('switch', { name: 'เลยกำหนดคืน' })[0])
     })
     expect(save.disabled).toBe(false)
     await act(async () => {
@@ -84,7 +85,7 @@ describe('ตั้งค่า LINE in คนใน LINE', () => {
     expect(mocks.rpc).toHaveBeenCalledWith('settings_update', expect.objectContaining({ p_patch: expect.anything() }))
     const sent = mocks.rpc.mock.calls[0][1].p_patch.policies.line
     expect(sent.notify).toEqual({ RENTAL_OVERDUE: true })
-    expect(mocks.toast).toHaveBeenCalledWith('บันทึกแล้ว', expect.stringContaining('แจ้งพนักงาน'), 'SUCCESS')
+    expect(mocks.toast).toHaveBeenCalledWith('บันทึกแล้ว', expect.stringContaining('แจ้งเตือนพนักงาน'), 'SUCCESS')
   })
 
   it('the connection page (เชื่อมต่อ LINE) has no page save bar', async () => {
@@ -98,7 +99,7 @@ describe('ตั้งค่า LINE in คนใน LINE', () => {
 describe('policies.line in the settings model', () => {
   it('reads notify / templates and keeps the keys this screen does not edit', () => {
     const cfg = rowToConfig(row({ line: { linkMaxFailures: 5, notify: { PAYMENT_DUE: true, LOW_STOCK: false }, templates: { TEST: 'ทดสอบ {ชื่อร้าน}' } } }))
-    expect(cfg.line).toEqual({ notify: { PAYMENT_DUE: true }, friend: {}, catalog: {}, register: {}, templates: { TEST: 'ทดสอบ {ชื่อร้าน}' }, other: { linkMaxFailures: 5 } })
+    expect(cfg.line).toEqual({ notify: { PAYMENT_DUE: true }, friend: {}, catalog: {}, register: {}, templates: { TEST: 'ทดสอบ {ชื่อร้าน}' }, templateCards: {}, slipCheck: {}, other: { linkMaxFailures: 5 } })
     expect(sectionPatch('line', cfg)).toEqual({
       policies: { line: { linkMaxFailures: 5, notify: { PAYMENT_DUE: true }, templates: { TEST: 'ทดสอบ {ชื่อร้าน}' } } },
     })

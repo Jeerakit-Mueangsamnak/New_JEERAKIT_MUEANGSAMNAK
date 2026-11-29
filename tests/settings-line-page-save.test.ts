@@ -6,6 +6,7 @@ import {
   isSectionDirty,
   resetLinePart,
   withLinePart,
+  withLinePartOnLatest,
   type SectionState,
 } from '@/features/settings/utils/section-drafts'
 
@@ -48,5 +49,21 @@ describe('ตั้งค่า LINE: บันทึกหน้าต่อห
     const after = resetLinePart(editBoth(), 'templates', saved)
     expect(isLinePartDirty(after, 'templates')).toBe(false)
     expect(isLinePartDirty(after, 'notify')).toBe(true)
+  })
+
+  it('a page saved after a สมาชิก switch keeps that switch: only the keys changed on the page are sent from it', () => {
+    // the page was opened, then its lead time was changed but not saved yet
+    const base: SystemConfig = { ...saved, line: { ...saved.line, other: { reminderHour: 9, staffReminders: { PAYMENT_DUE: { enabled: true } } } } }
+    const draft: SystemConfig = { ...base, line: { ...base.line, other: { ...base.line.other, reminderHour: 10 } } }
+    // meanwhile สมาชิก turned the customer reminders off (saved at once)
+    const latest: SystemConfig = { ...base, line: { ...base.line, other: { ...base.line.other, customerAlerts: { enabled: false } } } }
+    const sent = withLinePartOnLatest(latest, { base, draft, conflict: false }, 'other')
+    expect(sent.line.other).toEqual({ reminderHour: 10, staffReminders: { PAYMENT_DUE: { enabled: true } }, customerAlerts: { enabled: false } })
+    // a key removed on the page goes; the other parts come from the latest settings, not the old page
+    const removed: SystemConfig = { ...base, line: { ...base.line, other: { reminderHour: 9 } } }
+    expect(withLinePartOnLatest(latest, { base, draft: removed, conflict: false }, ['notify', 'other']).line).toEqual({
+      ...latest.line,
+      other: { reminderHour: 9, customerAlerts: { enabled: false } },
+    })
   })
 })

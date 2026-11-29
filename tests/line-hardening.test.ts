@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs'
+import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { LINE_POLICY_INT_RANGES, validateLinePolicy } from '@/lib/line/policy'
@@ -8,6 +8,18 @@ import { MockLineProvider } from '@/lib/line/mock-provider'
 import { signLineBody } from '@/lib/line/signature'
 
 /** Phase 03-A regression tests: only the points hardened in that phase. */
+
+/** The migration that defines `fn` last (the one the database runs now): newer files replace older ones. */
+function latestDefinition(fn: string): string {
+  const dir = join(process.cwd(), 'supabase/migrations')
+  const head = `CREATE OR REPLACE FUNCTION public.${fn}(`
+  const file = readdirSync(dir)
+    .filter((f) => f.endsWith('.sql'))
+    .sort()
+    .filter((f) => readFileSync(join(dir, f), 'utf8').includes(head))
+    .at(-1)
+  return readFileSync(join(dir, file as string), 'utf8')
+}
 
 const SQL = readFileSync(join(process.cwd(), 'supabase/migrations/20261008160000_line_operations_v1.sql'), 'utf8')
 const SECRET = '0123456789abcdef0123456789abcdef'
@@ -202,6 +214,10 @@ describe('policies.line validation (TS and SQL agree)', () => {
         linkGlobalMaxFailures: 30,
         notify: { PAYMENT_DUE: true, LOW_STOCK: false },
         templates: { TEST: 'ทดสอบจาก {ชื่อร้าน}', TASK_NOT_ALLOWED: 'ไม่ใช่งานของคุณ' },
+        // แจ้งเตือนอัตโนมัติ on / off per audience (owner 2026-11-28)
+        customerAlerts: { enabled: false },
+        staffAlerts: { enabled: true },
+        ownerAlerts: { enabled: true },
       }),
     ).toEqual({ ok: true })
   })
@@ -220,13 +236,15 @@ describe('policies.line validation (TS and SQL agree)', () => {
     [{ templates: { TEST: '   ' } }, 'line.templates.TEST'],
     [{ templates: { TEST: 'สวัสดี {ชื่อลูกค้า}' } }, 'line.templates.TEST'],
     [{ templates: { TEST: 'x'.repeat(5001) } }, 'line.templates.TEST'],
+    [{ customerAlerts: { enabled: 'no' } }, 'line.customerAlerts'],
+    [{ staffAlerts: { on: true } }, 'line.staffAlerts'],
   ])('refuses %j at %s', (value, path) => {
     expect(validateLinePolicy(value)).toEqual({ ok: false, path })
   })
 
   it('SQL template placeholders match LINE_TEMPLATES exactly', () => {
-    // the newest definition counts (20261125100000 adds the slip answers and the owner chat commands)
-    const latest = readFileSync(join(process.cwd(), 'supabase/migrations/20261125100000_line_slips_tasks_staff_qr_v1.sql'), 'utf8')
+    // the newest definition counts
+    const latest = latestDefinition('_line_template_vars')
     const at = latest.indexOf('CREATE OR REPLACE FUNCTION public._line_template_vars(')
     const body = latest.slice(at, latest.indexOf('$$', latest.indexOf('$$', at) + 2) + 2)
     const sqlMap: Record<string, string[]> = {}
@@ -239,7 +257,7 @@ describe('policies.line validation (TS and SQL agree)', () => {
 
   it('SQL integer ranges match LINE_POLICY_INT_RANGES exactly', () => {
     // The effective policy now also validates the owner-configurable abuse limits.
-    const latest = readFileSync(join(process.cwd(), 'supabase/migrations/20261122125634_line_restrictions_abuse_catalog_v1.sql'), 'utf8')
+    const latest = latestDefinition('_line_policy_check')
     const at = latest.indexOf('CREATE OR REPLACE FUNCTION public._line_policy_check(')
     const json = latest.slice(at).match(/v_ints\s+jsonb := '([\s\S]*?)'(::jsonb)?;/)![1]
     expect(JSON.parse(json)).toEqual(LINE_POLICY_INT_RANGES)

@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { parseCatalogPostback } from '@/lib/line/catalog'
+import { parseMenuPostback } from '@/lib/line/role-menu'
 import { HttpLineProvider } from '@/lib/line/provider'
 import { MockLineProvider } from '@/lib/line/mock-provider'
 import {
@@ -18,7 +19,7 @@ import {
 } from '@/lib/line/rich-menu'
 import { hasRichMenuStore, syncRichMenus, type RichMenuPerson, type RichMenuSyncStore } from '@/lib/line/rich-menu-sync'
 
-/** The four chat menus (owner 2026-11-21): what is on them, what LINE is asked for, who gets which, and the publishing steps. */
+/** The five chat menus (owner 2026-11-21, OWNER 2026-11-26): what is on them, what LINE is asked for, who gets which, and the publishing steps. */
 
 const m = vi.hoisted(() => ({ rpc: vi.fn(), save: vi.fn(), clear: vi.fn(), creds: vi.fn(), mode: 'live' as 'live' | 'mock', provider: null as unknown }))
 const ctx = { phone: '081-234-5678', registerUrl: null }
@@ -26,14 +27,15 @@ const ID = (n: number) => `richmenu-${n.toString(16).padStart(32, '0')}`
 const USER = (n: number) => 'U' + String(n).repeat(32)
 const png = (kind: RichMenuKind) => new Uint8Array(readFileSync(join(process.cwd(), 'public/line/rich-menu', `${kind}.png`)))
 
-describe('the four menus', () => {
-  it('are GENERAL, CUSTOMER, STAFF and DRIVER, and every button has an action the system already answers', () => {
-    expect([...RICH_MENU_KINDS]).toEqual(['GENERAL', 'CUSTOMER', 'STAFF', 'DRIVER'])
+describe('the five menus', () => {
+  it('are GENERAL, CUSTOMER, STAFF, DRIVER and OWNER, and every button has an action the system already answers', () => {
+    expect([...RICH_MENU_KINDS]).toEqual(['GENERAL', 'CUSTOMER', 'STAFF', 'DRIVER', 'OWNER'])
     for (const kind of RICH_MENU_KINDS) {
       const items = richMenuItems(kind, ctx)
       expect(items.length).toBe(richMenuCells(kind).length)
       for (const it of items) {
-        if (it.action.type === 'postback') expect(parseCatalogPostback(it.action.data), `${kind}/${it.id}`).not.toBeNull()
+        // the webhook answers catalog presses and the role-menu presses (kind=menu, owner 2026-11-26)
+        if (it.action.type === 'postback') expect(parseMenuPostback(it.action.data) ?? parseCatalogPostback(it.action.data), `${kind}/${it.id}`).not.toBeNull()
         else expect(it.action.uri).toMatch(/^https:\/\//)
       }
     }
@@ -271,13 +273,13 @@ describe('publishing and un-publishing (server actions)', () => {
   const serve = (kind: RichMenuKind) => vi.stubGlobal('fetch', vi.fn(async () => new Response(png(kind) as unknown as BodyInit, { status: 200 })))
   const actions = () => import('@/app/actions/line')
 
-  it('the status lists the four menus with their buttons and the people on each', async () => {
+  it('the status lists the five menus with their buttons and the people on each', async () => {
     m.rpc.mockResolvedValue({ data: [{ kind: 'CUSTOMER', published_at: '2026-11-21T01:00:00Z', people: 3, on_menu: 2 }], error: null })
     const { getRichMenuStatus } = await actions()
     const r = await getRichMenuStatus()
     expect(r.success).toBe(true)
     expect(r.data?.mode).toBe('live')
-    expect(r.data?.menus.map((x) => x.kind)).toEqual(['GENERAL', 'CUSTOMER', 'STAFF', 'DRIVER'])
+    expect(r.data?.menus.map((x) => x.kind)).toEqual(['GENERAL', 'CUSTOMER', 'STAFF', 'DRIVER', 'OWNER'])
     expect(r.data?.menus[1]).toMatchObject({ people: 3, on_menu: 2, published_at: '2026-11-21T01:00:00Z', image: '/line/rich-menu/CUSTOMER.png' })
     expect(r.data?.menus[0].items).toContain('ดูรายการสินค้า')
   })
@@ -343,8 +345,10 @@ describe('publishing and un-publishing (server actions)', () => {
     vi.stubGlobal('fetch', vi.fn(async () => new Response(new Uint8Array([1, 2, 3]) as unknown as BodyInit, { status: 200 })))
     const { publishRichMenu } = await actions()
     expect((await publishRichMenu('GENERAL')).error).toContain('PNG')
-    // the picture of another menu (other size) does not fit this one's buttons
-    serve('STAFF')
+    // a picture of another size does not fit this menu's buttons (every menu picture is 2500 × 1686 now)
+    const other = png('GENERAL')
+    new DataView(other.buffer, other.byteOffset).setUint32(20, 843)
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(other as unknown as BodyInit, { status: 200 })))
     expect((await publishRichMenu('GENERAL')).error).toContain('ขนาดรูปไม่ตรง')
     expect((m.provider as MockLineProvider).richMenu).toHaveLength(0)
   })
