@@ -133,7 +133,6 @@ export function LineMessageComposer() {
       showToast('คัดลอกไม่สำเร็จ', 'กรุณาคัดลอกเอง', 'ERROR')
     }
   }
-  const topicLabel = (id: LineMessageTopic) => LINE_MESSAGE_TOPICS.find((t) => t.id === id)?.label ?? ''
   const tile = (on: boolean) =>
     `${COMMAND_BUTTON_SIZE_CLASSES} px-3 border flex items-center text-left transition ${
       on ? 'border-[var(--ref-accent)] bg-[var(--ref-accent-soft)] text-slate-900 dark:text-white' : 'border-[var(--ref-line)] bg-[var(--ref-field)] text-slate-600 dark:text-slate-400'
@@ -141,6 +140,7 @@ export function LineMessageComposer() {
 
   return (
     <LineEditorLayout
+      split
       listTitle="แม่แบบที่บันทึกไว้"
       listAction={
         <ActionButton variant="clear" icon={<Eraser />} onClick={() => setDraft(newLineMessageTemplate())} disabled={saving}>
@@ -155,7 +155,6 @@ export function LineMessageComposer() {
             <LineListItem
               key={t.id}
               title={t.name}
-              sub={topicLabel(t.topic)}
               active={draft.id === t.id}
               onSelect={() => setDraft(t)}
               onDelete={() => void remove(t)}

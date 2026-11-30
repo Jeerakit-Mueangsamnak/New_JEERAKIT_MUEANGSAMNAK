@@ -17,7 +17,7 @@ import {
 } from '@/features/settings/utils/section-drafts'
 import { useLeaveGuard } from '@/features/settings/hooks/useLeaveGuard'
 import { LINE_SETTINGS_VIEWS, LineSettingsPanel, type LineSettingsView } from '@/features/settings/components/LineSettingsPanel'
-import type { LineTemplateCategory } from '@/lib/line/config'
+import type { LineTemplateCategory, LineTemplateSection } from '@/lib/line/config'
 import { CardSaveButtons } from '@/features/settings/components/SettingsCards'
 import { SETTINGS_HELPER } from '@/features/settings/components/settings-ui'
 
@@ -28,7 +28,17 @@ import { SETTINGS_HELPER } from '@/features/settings/components/settings-ui'
  */
 const CARD_VIEWS: readonly LineSettingsView[] = ['NOTIFY', 'FRIEND', 'REGISTER', 'CATALOG', 'SLIPCHECK', 'OWNER_ALERTS']
 
-export function LineSettingsWorkspace({ view, hidden = false, templateCategory }: { view: LineSettingsView; hidden?: boolean; templateCategory?: LineTemplateCategory }) {
+export function LineSettingsWorkspace({
+  view,
+  hidden = false,
+  templateCategory,
+  templateSection,
+}: {
+  view: LineSettingsView
+  hidden?: boolean
+  templateCategory?: LineTemplateCategory
+  templateSection?: LineTemplateSection
+}) {
   const { showToast } = useToast()
   const { settings, saveSection } = useSystemSettings()
   const [state, setState] = useState<SectionState>(() => ({ base: settings, draft: settings, conflict: false }))
@@ -77,7 +87,7 @@ export function LineSettingsWorkspace({ view, hidden = false, templateCategory }
 
   return (
     <div hidden={hidden} className={hidden ? undefined : 'flex-1 min-h-0 flex flex-col'}>
-      <LineSettingsPanel config={state.draft} setConfig={setDraft} view={view} templateCategory={templateCategory} footer={CARD_VIEWS.includes(view) ? buttons : undefined} />
+      <LineSettingsPanel config={state.draft} setConfig={setDraft} view={view} templateCategory={templateCategory} templateSection={templateSection} footer={CARD_VIEWS.includes(view) ? buttons : undefined} />
       {/* The pages made of one card have the buttons inside it (owner 2026-11-17); the other pages keep the bottom bar */}
       {!CARD_VIEWS.includes(view) && (
         <div className={`${TABLE_FOOTER_CLASSES} flex items-center justify-between bg-white dark:bg-slate-800`}>

@@ -85,10 +85,10 @@ export function LineBillCardDesigner() {
     if (await store(cards.filter((c) => c.id !== card.id), `ลบการ์ด "${card.name}" แล้ว`) && draft.id === card.id) setDraft(newLineCardDesign())
   }
 
-  const typeLabel = (type: LineCardType) => LINE_CARD_TYPES.find((t) => t.id === type)?.label ?? ''
 
   return (
     <LineEditorLayout
+      split
       listTitle="การ์ดที่บันทึกไว้"
       listAction={
         <ActionButton variant="clear" icon={<Eraser />} onClick={() => setDraft(newLineCardDesign())} disabled={saving}>
@@ -103,7 +103,6 @@ export function LineBillCardDesigner() {
             <LineListItem
               key={c.id}
               title={c.name}
-              sub={typeLabel(c.type)}
               dot={LINE_CARD_COLORS[c.color].hex}
               active={draft.id === c.id}
               onSelect={() => setDraft(c)}

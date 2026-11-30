@@ -31,6 +31,7 @@ import {
   LINE_REGISTER_FIELD_LABELS,
   type LineNotifyEventType,
   type LineTemplateCategory,
+  type LineTemplateSection,
 } from '@/lib/line/config'
 import { NumericInput } from '@/components/common/NumericInput'
 import type { SystemConfig } from '@/features/settings/services/settings-storage'
@@ -330,11 +331,15 @@ interface LineSettingsPanelProps {
   footer?: ReactNode
   /** แก้ไขข้อความ: which of the four groups of texts is open (all of them when left out) */
   templateCategory?: LineTemplateCategory
+  /** แก้ไขข้อความ: the section picked at the side of the group (owner 2026-11-30) */
+  templateSection?: LineTemplateSection
 }
 
-export function LineSettingsPanel({ config, setConfig, view, footer, templateCategory }: LineSettingsPanelProps) {
+export function LineSettingsPanel({ config, setConfig, view, footer, templateCategory, templateSection }: LineSettingsPanelProps) {
   const [focusEvent, setFocusEvent] = useState<LineNotifyEventType>(LINE_NOTIFY_EVENTS[0].type)
-  const templateList = LINE_EDITABLE_TEMPLATES.filter((t) => !templateCategory || t.category === templateCategory)
+  const templateList = LINE_EDITABLE_TEMPLATES.filter(
+    (t) => (!templateCategory || t.category === templateCategory) && (!templateSection || t.section === templateSection),
+  )
   const [tplKey, setTplKey] = useState<LineTemplateKey>(LINE_EDITABLE_TEMPLATES[0].key)
   const tplRef = useRef<HTMLTextAreaElement>(null)
   const line = config.line
@@ -612,21 +617,10 @@ export function LineSettingsPanel({ config, setConfig, view, footer, templateCat
   // TEMPLATES: ข้อความ › ข้อความอัตโนมัติ
   return (
     <LineEditorLayout
-      list={templateList.map((t) => {
-        const own = (line.templates[t.key] ?? '').trim()
-        return (
-          <LineTemplateCard
-            key={t.key}
-            title={t.label}
-            text={own || LINE_TEMPLATES[t.key].text}
-            to={t.to}
-            format={templateFormat(t.key, line.templateCards) === 'FLEX' ? 'การ์ด' : 'ข้อความ'}
-            custom={own !== '' || Boolean(line.templateCards[t.key])}
-            active={t.key === tpl.key}
-            onSelect={() => setTplKey(t.key)}
-          />
-        )
-      })}
+      split
+      list={templateList.map((t) => (
+        <LineTemplateCard key={t.key} title={t.label} active={t.key === tpl.key} onSelect={() => setTplKey(t.key)} />
+      ))}
       preview={
         <LineChatPreview
           shopName={shopName}
@@ -645,15 +639,7 @@ export function LineSettingsPanel({ config, setConfig, view, footer, templateCat
       <LineBlockTitle action={<span className="text-[10px] tabular-nums text-slate-500 dark:text-slate-400">{tplDraft.length}/5000</span>}>
         <label htmlFor={`line-tpl-${tpl.key}`}>{tpl.label}</label>
       </LineBlockTitle>
-      <textarea
-        id={`line-tpl-${tpl.key}`}
-        ref={tplRef}
-        maxLength={5000}
-        value={tplDraft}
-        placeholder={LINE_TEMPLATES[tpl.key].text}
-        onChange={(e) => setTemplate(tpl.key, e.target.value)}
-        className={`${SETTINGS_INPUT} flex-1 min-h-[140px] h-auto py-2 leading-relaxed resize-none`}
-      />
+      {/* แทรกข้อมูล and รูปแบบที่ส่ง above the box (owner 2026-11-30) */}
       <div className="shrink-0 flex flex-wrap items-center gap-1.5">
         <span className={SETTINGS_LABEL}>แทรกข้อมูล:</span>
         {LINE_TEMPLATES[tpl.key].vars.length === 0 ? (
@@ -698,6 +684,15 @@ export function LineSettingsPanel({ config, setConfig, view, footer, templateCat
           ))}
         </div>
       </div>
+      <textarea
+        id={`line-tpl-${tpl.key}`}
+        ref={tplRef}
+        maxLength={5000}
+        value={tplDraft}
+        placeholder={LINE_TEMPLATES[tpl.key].text}
+        onChange={(e) => setTemplate(tpl.key, e.target.value)}
+        className={`${SETTINGS_INPUT} flex-1 min-h-[140px] h-auto py-2 leading-relaxed resize-none`}
+      />
       {tplFormat === 'FLEX' && (
         <div className="shrink-0 grid grid-cols-1 sm:grid-cols-2 gap-2" data-testid="line-template-card-fields">
           <label className="space-y-1">

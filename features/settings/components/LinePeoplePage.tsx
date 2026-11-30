@@ -5,8 +5,8 @@
  *   สมาชิก          · one table, ลูกค้า or พนักงาน picked from the tab's dropdown (owner 2026-11-28); on the right the
  *                     buttons that send for that group (each opens its list in a window)
  *   ยืนยัน & จัดการ · the requests to check and making a link for a customer or a staff member
- *   แก้ไขข้อความ (OWNER) · first choose whose messages (ลูกค้า / พนักงาน / เจ้าของ), then edit them with the variables
  *   ตั้งค่า LINE (OWNER) · everything else, as a second row of tabs
+ *   แก้ไขข้อความ (OWNER) · a dropdown after ตั้งค่า LINE (owner 2026-11-30): pick whose messages, then edit them
  * Summary cards on top. Lists have no ย้อนกลับ / ถัดไป: they scroll, read more from the database near the bottom, and refresh by themselves.
  */
 import { CountUp } from '@/components/common/CountUp'
@@ -22,7 +22,6 @@ import {
   ReceiptText,
   Settings2,
   UserCheck,
-  UserCog,
   UserPlus,
   Users,
   UserX,
@@ -39,7 +38,7 @@ import { CustomSelect } from '@/components/common/CustomSelect'
 import { useAuth } from '@/features/auth/contexts/AuthContext'
 import { useToast } from '@/components/common/Toast'
 import { getLineOaInfo, getLinePeopleCounts, type LinePeopleCounts, type LinePeopleView, type LinePerson } from '@/app/actions/line'
-import type { LineTemplateCategory } from '@/lib/line/config'
+import type { LineTemplateCategory, LineTemplateSection } from '@/lib/line/config'
 import { LineConnectionPanel, type LineSettingsView } from '@/features/settings/components/LineSettingsPanel'
 import { LineSettingsWorkspace } from '@/features/settings/components/LineSettingsWorkspace'
 import { LineBillCardDesigner } from '@/features/settings/components/LineBillCardDesigner'
@@ -48,6 +47,7 @@ import { LineMembersPanel } from '@/features/settings/components/LineMembersPane
 import { LineDeliveryLogPanel } from '@/features/settings/components/LineDeliveryLogPanel'
 import { LinePeopleList } from '@/features/settings/components/line/LinePeopleList'
 import { LineInviteArea } from '@/features/settings/components/line/LineInviteArea'
+import { LineMessageMenu, isTemplateCategory, sectionIn, type LineMessagePick } from '@/features/settings/components/line/LineMessageMenu'
 import { PEOPLE_VIEW_LABEL } from '@/features/settings/components/line/line-people-model'
 import { NewCustomerModal } from '@/features/customers/components/NewCustomerModal'
 import { useCreateCustomer } from '@/features/customers/hooks/useCreateCustomer'
@@ -81,7 +81,6 @@ const icon = (Node: IconType) => <Node className="w-3.5 h-3.5" />
 const MAIN_TABS: ReadonlyArray<{ id: MainTab; label: string; icon: ReactNode; ownerOnly?: boolean }> = [
   { id: 'PEOPLE', label: 'สมาชิก', icon: icon(Users) },
   { id: 'MANAGE', label: 'ยืนยัน & จัดการ', icon: icon(UserCheck) },
-  { id: 'MESSAGES', label: 'แก้ไขข้อความ', icon: icon(MessageSquare), ownerOnly: true },
   { id: 'SETTINGS', label: 'ตั้งค่า LINE', icon: icon(Settings2), ownerOnly: true },
 ]
 
@@ -117,16 +116,7 @@ const SEND_GROUPS: ReadonlyArray<{ group: MemberGroup; actions: ReadonlyArray<{ 
 ]
 const SEND_ACTIONS = SEND_GROUPS.flatMap((g) => g.actions)
 
-/** แก้ไขข้อความ: whose messages first; the shop's own templates and the bill card after them. */
-type MessagePick = LineTemplateCategory | 'OWN' | 'CARD'
-const MESSAGE_PICKS: ReadonlyArray<{ id: MessagePick; label: string; Icon: IconType }> = [
-  { id: 'CUSTOMER', label: 'ลูกค้า', Icon: Users },
-  { id: 'STAFF', label: 'พนักงาน', Icon: UserCog },
-  { id: 'OWNER', label: 'เจ้าของ', Icon: UserCheck },
-  { id: 'OWN', label: 'แม่แบบของร้าน', Icon: MessageSquare },
-  { id: 'CARD', label: 'การ์ดบิล', Icon: ReceiptText },
-]
-const isCategory = (p: MessagePick | null): p is LineTemplateCategory => p === 'CUSTOMER' || p === 'STAFF' || p === 'OWNER'
+/** แก้ไขข้อความ (owner 2026-11-30): the dropdown after ตั้งค่า LINE, the groups open their sections at the side. */
 
 /** ตั้งค่า LINE: the second row of tabs; การแจ้งเตือน and ประวัติ have a small choice of their own after it. */
 type SettingsPage = 'CONNECTION' | 'FRIEND' | 'REGISTER' | 'CATALOG' | 'MENU' | 'NOTICES' | 'SLIPCHECK' | 'STAFF' | 'HISTORY'
@@ -160,7 +150,7 @@ const DRAFT_SETTINGS: ReadonlySet<SettingsPage> = new Set<SettingsPage>(['FRIEND
 type Place =
   | { tab: 'PEOPLE'; send?: SendAction }
   | { tab: 'MANAGE'; confirm?: ConfirmView }
-  | { tab: 'MESSAGES'; pick: MessagePick }
+  | { tab: 'MESSAGES'; pick: LineMessagePick }
   | { tab: 'SETTINGS'; page: SettingsPage; notice?: NoticePage; history?: HistoryPage }
 function placeOf(view: string): Place {
   if ((CONFIRM_VIEWS as readonly string[]).includes(view)) return { tab: 'MANAGE', confirm: view as ConfirmView }
@@ -183,7 +173,7 @@ export function LinePeoplePage() {
   // แก้ไขข้อความ and ตั้งค่า LINE are the OWNER's; staff see ลูกค้าในระบบ and ยืนยัน & จัดการ
   const isOwner = user?.role === 'OWNER'
   const [mainTab, setMainTab] = useState<MainTab>('PEOPLE')
-  const tab: MainTab = MAIN_TABS.find((t) => t.id === mainTab)?.ownerOnly && !isOwner ? 'PEOPLE' : mainTab
+  const tab: MainTab = (mainTab === 'MESSAGES' || MAIN_TABS.find((t) => t.id === mainTab)?.ownerOnly) && !isOwner ? 'PEOPLE' : mainTab
   const [confirmView, setConfirmView] = useState<ConfirmView>('PENDING')
   const [memberGroup, setMemberGroup] = useState<MemberGroup>('CUSTOMERS')
   const [picked, setPicked] = useState<LinePerson | null>(null)
@@ -205,7 +195,8 @@ export function LinePeoplePage() {
     }
   }
   const [sendOpen, setSendOpen] = useState<SendAction | null>(null)
-  const [pick, setPick] = useState<MessagePick | null>(null)
+  const [pick, setPick] = useState<LineMessagePick | null>(null)
+  const [section, setSection] = useState<LineTemplateSection>('REGISTER')
   const [settingsPage, setSettingsPage] = useState<SettingsPage>('CONNECTION')
   const [noticePage, setNoticePage] = useState<NoticePage>('SCHEDULE')
   const [historyPage, setHistoryPage] = useState<HistoryPage>('HISTORY')
@@ -219,7 +210,7 @@ export function LinePeoplePage() {
   // so an unsaved change survives a tab switch.
   const activeDraft: LineSettingsView | null =
     tab === 'MESSAGES'
-      ? isCategory(pick)
+      ? isTemplateCategory(pick)
         ? 'TEMPLATES'
         : null
       : tab === 'SETTINGS'
@@ -235,7 +226,7 @@ export function LinePeoplePage() {
     if (activeDraft) setLastDraft(activeDraft)
   }, [activeDraft])
   useEffect(() => {
-    if (isCategory(pick)) setLastCategory(pick)
+    if (isTemplateCategory(pick)) setLastCategory(pick)
   }, [pick])
 
   const loadCounts = useCallback(async () => {
@@ -311,8 +302,6 @@ export function LinePeoplePage() {
         {settingsPage === 'NOTICES' && tabRow('การแจ้งเตือน', NOTICE_PAGES, noticePage, setNoticePage)}
         {settingsPage === 'HISTORY' && tabRow('ประวัติ', HISTORY_PAGES, historyPage, setHistoryPage)}
       </>
-    ) : tab === 'MESSAGES' && pick ? (
-      tabRow('แก้ไขข้อความของ', MESSAGE_PICKS.map((p) => ({ id: p.id, label: p.label, icon: icon(p.Icon) })), pick, setPick)
     ) : null
 
   return (
@@ -334,7 +323,7 @@ export function LinePeoplePage() {
           </div>
         </div>
 
-        {/* The four tabs in one row (owner 2026-11-26); ตั้งค่า LINE and แก้ไขข้อความ add their own row under it */}
+        {/* The four tabs in one row (owner 2026-11-26); ตั้งค่า LINE adds its own row under it */}
         <div className="shrink-0 px-2 pb-2 flex flex-col gap-1.5 min-w-0 border-b border-slate-200 dark:border-slate-700">
           <div role="tablist" aria-label="เมนู LINE" className={`${TAB_CONTAINER_CLASSES} max-w-full`}>
             {MAIN_TABS.filter((t) => isOwner || !t.ownerOnly).map((t) =>
@@ -356,6 +345,40 @@ export function LinePeoplePage() {
               </button>
               ),
             )}
+            {/* แก้ไขข้อความ: picked from the dropdown after ตั้งค่า LINE (owner 2026-11-30) */}
+            {isOwner && (
+              <>
+                <span aria-hidden className="mx-1 h-4 w-px shrink-0 bg-slate-300 dark:bg-slate-600" />
+                {/* works like สมาชิก: a tab button, the dropdown once it is open */}
+                {tab === 'MESSAGES' ? (
+                  <div role="tab" aria-selected data-line-tab="MESSAGES" className="shrink-0">
+                    <LineMessageMenu
+                      pick={pick ?? 'CUSTOMER'}
+                      section={section}
+                      onPick={(p, s) => {
+                        setPick(p)
+                        if (s) setSection(s)
+                      }}
+                    />
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    role="tab"
+                    data-line-tab="MESSAGES"
+                    aria-selected={false}
+                    onClick={() => {
+                      setPick((p) => p ?? 'CUSTOMER')
+                      setMainTab('MESSAGES')
+                    }}
+                    className={tabClass(false)}
+                  >
+                    {icon(MessageSquare)}
+                    แก้ไขข้อความ
+                  </button>
+                )}
+              </>
+            )}
           </div>
           {subRow && <div className="flex items-center gap-2 min-w-0 overflow-x-auto no-scrollbar">{subRow}</div>}
         </div>
@@ -363,7 +386,7 @@ export function LinePeoplePage() {
         <div className="flex-1 min-h-0 min-w-0 flex flex-col overflow-hidden">
           {/* สมาชิก: one table of the group picked in the tab, its send buttons on the right */}
           {tab === 'PEOPLE' && (
-            <div className="flex-1 min-h-0 flex flex-col lg:flex-row overflow-hidden">
+            <div className="flex-1 min-h-0 flex flex-row overflow-hidden">
               <div className="flex-1 min-h-0 min-w-0 flex flex-col overflow-y-auto">
                 <LinePeopleList
                   key={memberGroup}
@@ -378,10 +401,10 @@ export function LinePeoplePage() {
               </div>
               <aside
                 aria-label="ส่งกำหนดและแจ้งเตือน"
-                className="shrink-0 lg:w-48 border-t lg:border-t-0 lg:border-l border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900/40 p-2 flex flex-row flex-wrap lg:flex-col lg:flex-nowrap gap-1.5 lg:overflow-y-auto"
+                className="shrink-0 w-48 border-l border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900/40 p-2 flex flex-col gap-1.5 overflow-y-auto"
               >
                 {isOwner && (
-                  <div className="flex flex-col gap-1 lg:w-full">
+                  <div className="flex flex-col gap-1 w-full">
                     <span className="px-1 text-[11px] font-bold text-slate-700 dark:text-slate-300">แจ้งเตือนอัตโนมัติ</span>
                     {AUTO_ALERTS.filter((a) => a.group === memberGroup).map((a) => (
                       <div key={a.key} className="flex items-center justify-between gap-2 px-1 py-0.5 text-[11px] font-semibold text-slate-700 dark:text-slate-300">
@@ -392,14 +415,14 @@ export function LinePeoplePage() {
                   </div>
                 )}
                 {memberGroup === 'CUSTOMERS' && isOwner && (
-                  <div className="flex flex-row flex-wrap lg:flex-col gap-1.5 lg:w-full">
-                    <span className="px-1 text-[11px] font-bold text-slate-700 dark:text-slate-300 lg:w-full">แจ้งเตือนลูกค้า</span>
+                  <div className="flex flex-col gap-1.5 w-full">
+                    <span className="px-1 text-[11px] font-bold text-slate-700 dark:text-slate-300 w-full">แจ้งเตือนลูกค้า</span>
                     {LINE_REMINDER_RULES.map((r) => (
                       <ActionButton
                         key={r.key}
                         variant="share"
                         icon={icon(BellRing)}
-                        className="lg:w-full justify-start"
+                        className="w-full justify-start"
                         onClick={() =>
                           picked
                             ? setRemind({ contact: picked, rule: { key: r.key, label: r.label } })
@@ -415,7 +438,7 @@ export function LinePeoplePage() {
                   .flatMap((g) => g.actions)
                   .filter((a) => isOwner || !a.ownerOnly)
                   .map((a) => (
-                    <ActionButton key={a.id} variant={a.variant} icon={a.icon} className="lg:w-full justify-start" onClick={() => setSendOpen(a.id)}>
+                    <ActionButton key={a.id} variant={a.variant} icon={a.icon} className="w-full justify-start" onClick={() => setSendOpen(a.id)}>
                       {a.label}
                     </ActionButton>
                   ))}
@@ -456,27 +479,6 @@ export function LinePeoplePage() {
             </div>
           )}
 
-          {/* แก้ไขข้อความ: choose whose messages before anything can be edited */}
-          {tab === 'MESSAGES' && !pick && (
-            <div className="flex-1 min-h-0 grid place-items-center p-4 overflow-y-auto">
-              <div role="tablist" aria-label="แก้ไขข้อความของ" className="grid grid-cols-3 sm:grid-cols-5 gap-3 w-full max-w-3xl">
-                {MESSAGE_PICKS.map((p) => (
-                  <button
-                    key={p.id}
-                    type="button"
-                    role="tab"
-                    aria-selected={false}
-                    onClick={() => setPick(p.id)}
-                    className="h-24 rounded-2xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900/40 hover:border-blue-400 hover:bg-blue-50 dark:hover:bg-blue-950/40 flex flex-col items-center justify-center gap-2 text-sm font-bold text-slate-900 dark:text-slate-100 cursor-pointer transition-colors"
-                  >
-                    <p.Icon className="w-6 h-6" />
-                    {p.label}
-                  </button>
-                ))}
-              </div>
-            </div>
-          )}
-
           {tab === 'SETTINGS' && settingsPage === 'CONNECTION' && <LineConnectionPanel />}
           {tab === 'SETTINGS' && settingsPage === 'MENU' && <LineRichMenuSettings tabs={null} />}
           {tab === 'SETTINGS' && settingsPage === 'STAFF' && <LineMembersPanel tabs={null} />}
@@ -487,7 +489,7 @@ export function LinePeoplePage() {
           {/* Kept mounted while hidden, so an unsaved setting, card or message survives a page switch */}
           {isOwner && (
             <>
-              <LineSettingsWorkspace view={activeDraft ?? lastDraft} templateCategory={isCategory(pick) ? pick : lastCategory} hidden={activeDraft === null} />
+              <LineSettingsWorkspace view={activeDraft ?? lastDraft} templateCategory={isTemplateCategory(pick) ? pick : lastCategory} templateSection={sectionIn(isTemplateCategory(pick) ? pick : lastCategory, section)} hidden={activeDraft === null} />
               <div hidden={!(tab === 'MESSAGES' && pick === 'OWN')} className={tab === 'MESSAGES' && pick === 'OWN' ? 'flex-1 min-h-0 flex flex-col' : undefined}>
                 <LineMessageComposer />
               </div>
