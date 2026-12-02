@@ -6,9 +6,11 @@ import { parseMenuPostback } from '@/lib/line/role-menu'
 import { HttpLineProvider } from '@/lib/line/provider'
 import { MockLineProvider } from '@/lib/line/mock-provider'
 import {
+  jpegSize,
   pngSize,
   richMenuBody,
   richMenuCells,
+  richMenuGrid,
   richMenuItems,
   richMenuKindOf,
   richMenuSize,
@@ -363,5 +365,120 @@ describe('publishing and un-publishing (server actions)', () => {
       { call: 'delete', args: [ID(5)] },
     ])
     expect(m.clear).toHaveBeenCalledWith('GENERAL', 'owner-id')
+  })
+})
+
+describe('a menu the shop edited (owner 2026-12-03: a text and a picture per cell)', () => {
+  /** the smallest JPEG header LINE's size check reads: SOI, APP0, SOF0 with the size */
+  const jpeg = (width: number, height: number) =>
+    new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x04, 0x00, 0x00, 0xff, 0xc0, 0x00, 0x11, 0x08, height >> 8, height & 255, width >> 8, width & 255, 0x03, 0, 0, 0, 0, 0, 0])
+
+  it('reads the size of a JPEG; anything else is null', () => {
+    expect(jpegSize(jpeg(2500, 1686))).toEqual({ width: 2500, height: 1686 })
+    expect(jpegSize(new Uint8Array([1, 2, 3]))).toBeNull()
+  })
+
+  it('the shop\'s texts replace the names cell by cell; what a button does stays the same', () => {
+    const built = richMenuItems('GENERAL', ctx)
+    const edited = richMenuItems('GENERAL', ctx, ['สินค้าของเรา', '', null])
+    expect(edited[0].label).toBe('สินค้าของเรา')
+    expect(edited[1].label).toBe(built[1].label)
+    expect(edited.map((i) => i.id)).toEqual(built.map((i) => i.id))
+    expect(edited[0].action.type).toBe(built[0].action.type)
+    const body = richMenuBody('GENERAL', ctx, ['สินค้าของเรา'])
+    expect((body.areas[0].action as { label: string; displayText?: string }).label).toBe('สินค้าของเรา')
+    expect(richMenuGrid('GENERAL')).toMatchObject({ cols: 3, rows: 2, labels: built.map((i) => i.label) })
+  })
+})
+
+describe('edited menus: save, status and publish (server actions)', () => {
+  const BASE = 'https://proj.supabase.co'
+  const PIC = (n: number, ext = 'jpg') => `${BASE}/storage/v1/object/public/shop-images/richmenu/${String(n).repeat(64).slice(0, 64)}.${ext}`
+  const jpeg = (width: number, height: number) =>
+    new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x04, 0x00, 0x00, 0xff, 0xc0, 0x00, 0x11, 0x08, height >> 8, height & 255, width >> 8, width & 255, 0x03, 0, 0, 0, 0, 0, 0])
+  const sixCells = () => ['ก', 'ข', 'ค', 'ง', 'จ', 'ฉ'].map((label) => ({ label, image: null as string | null }))
+
+  beforeEach(() => {
+    vi.resetModules()
+    m.rpc.mockReset()
+    m.save.mockReset()
+    m.creds.mockReset()
+    m.creds.mockResolvedValue({ channelSecret: null, accessToken: 'tok' })
+    m.mode = 'live'
+    m.provider = new MockLineProvider()
+    vi.stubEnv('NEXT_PUBLIC_SITE_URL', 'https://shop.example')
+    vi.stubEnv('NEXT_PUBLIC_SUPABASE_URL', BASE)
+    vi.doMock('@/lib/supabase/server', () => ({
+      createClient: async () => ({
+        rpc: m.rpc,
+        auth: { getUser: async () => ({ data: { user: { id: 'owner-id' } } }) },
+        from: () => {
+          const q = { select: () => q, eq: () => q, maybeSingle: async () => ({ data: { company_name: 'ร้านเอ', phone: '081-234-5678', line_id: '@s', templates: {} } }) }
+          return q
+        },
+      }),
+    }))
+    vi.doMock('@/lib/supabase/admin', () => ({ createAdminClient: () => ({}) }))
+    vi.doMock('@/lib/line/supabase-store', () => ({ createSupabaseLineStore: () => ({ credentials: m.creds, richMenuSave: m.save, richMenuClear: m.clear }) }))
+    vi.doMock('@/lib/line/provider', () => ({ createLineProvider: () => m.provider, lineDeliveryMode: () => m.mode }))
+  })
+  afterEach(() => {
+    vi.unstubAllEnvs()
+    vi.unstubAllGlobals()
+    for (const mod of ['@/lib/supabase/server', '@/lib/supabase/admin', '@/lib/line/supabase-store', '@/lib/line/provider']) vi.doUnmock(mod)
+  })
+  const actions = () => import('@/app/actions/line')
+
+  it('save: every cell needs a text of 1–40 characters, pictures only from the shop\'s bucket, one per cell of the menu', async () => {
+    const { saveRichMenuDesign, resetRichMenuDesign } = await actions()
+    expect((await saveRichMenuDesign('GENERAL', sixCells().slice(0, 5), PIC(1))).success).toBe(false)
+    expect((await saveRichMenuDesign('GENERAL', sixCells().map((c, i) => (i === 0 ? { ...c, label: 'ก'.repeat(41) } : c)), PIC(1))).error).toMatch(/1–40/)
+    expect((await saveRichMenuDesign('GENERAL', sixCells().map((c, i) => (i === 0 ? { ...c, label: '   ' } : c)), PIC(1))).success).toBe(false)
+    expect((await saveRichMenuDesign('GENERAL', sixCells(), 'https://evil.example/x.jpg')).error).toMatch(/รูปเมนู/)
+    expect((await saveRichMenuDesign('GENERAL', sixCells().map((c, i) => (i === 2 ? { ...c, image: `${BASE}/storage/v1/object/public/shop-images/forms/${'a'.repeat(64)}.png` } : c)), PIC(1))).success).toBe(false)
+    expect(m.rpc).not.toHaveBeenCalled()
+    m.rpc.mockResolvedValue({ data: { kind: 'GENERAL' }, error: null })
+    const cells = sixCells().map((c, i) => (i === 1 ? { label: ' สอบถาม ', image: PIC(2) } : c))
+    expect((await saveRichMenuDesign('GENERAL', cells, PIC(1))).success).toBe(true)
+    expect(m.rpc).toHaveBeenCalledWith('line_rich_menu_design_save', {
+      p_kind: 'GENERAL',
+      p_cells: cells.map((c) => ({ label: c.label.trim(), image: c.image })),
+      p_image_url: PIC(1),
+    })
+    await resetRichMenuDesign('GENERAL')
+    expect(m.rpc).toHaveBeenLastCalledWith('line_rich_menu_design_save', { p_kind: 'GENERAL', p_cells: null, p_image_url: null })
+  })
+
+  it('status: an edited menu shows its own picture and texts', async () => {
+    const design = { cells: sixCells(), image_url: PIC(1), updated_at: '2026-12-03T01:00:00Z' }
+    m.rpc.mockResolvedValue({ data: [{ kind: 'GENERAL', published_at: null, people: 1, on_menu: 0, design }], error: null })
+    const { getRichMenuStatus } = await actions()
+    const r = await getRichMenuStatus()
+    expect(r.data?.menus[0]).toMatchObject({ image: PIC(1), items: ['ก', 'ข', 'ค', 'ง', 'จ', 'ฉ'], design })
+    expect(r.data?.menus[1]).toMatchObject({ image: '/line/rich-menu/CUSTOMER.png', design: null })
+  })
+
+  it('publish: the drawn JPEG from the shop\'s bucket goes to LINE with the shop\'s texts on the buttons', async () => {
+    const design = { cells: sixCells(), image_url: PIC(1), updated_at: '2026-12-03T01:00:00Z' }
+    m.rpc.mockResolvedValue({ data: [{ kind: 'GENERAL', published_at: null, people: 1, on_menu: 0, design }], error: null })
+    m.save.mockResolvedValue(null)
+    const fetched: string[] = []
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => (fetched.push(url), new Response(jpeg(2500, 1686) as unknown as BodyInit, { status: 200 }))))
+    const { publishRichMenu } = await actions()
+    expect(await publishRichMenu('GENERAL')).toEqual({ success: true, data: { kind: 'GENERAL' } })
+    expect(fetched).toEqual([PIC(1)])
+    const calls = (m.provider as MockLineProvider).richMenu
+    expect((calls[0].args[0] as { areas: Array<{ action: { label: string } }> }).areas.map((a) => a.action.label)).toEqual(['ก', 'ข', 'ค', 'ง', 'จ', 'ฉ'])
+    expect(calls[1].args[2]).toBe('image/jpeg')
+  })
+
+  it('publish: a picture that is not the shop\'s, or of the wrong size, is refused before LINE is asked', async () => {
+    m.rpc.mockResolvedValue({ data: [{ kind: 'GENERAL', published_at: null, people: 1, on_menu: 0, design: { cells: sixCells(), image_url: 'https://evil.example/x.jpg', updated_at: 'x' } }], error: null })
+    const { publishRichMenu } = await actions()
+    expect((await publishRichMenu('GENERAL')).error).toMatch(/รูปเมนู/)
+    m.rpc.mockResolvedValue({ data: [{ kind: 'GENERAL', published_at: null, people: 1, on_menu: 0, design: { cells: sixCells(), image_url: PIC(1), updated_at: 'x' } }], error: null })
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(jpeg(2500, 843) as unknown as BodyInit, { status: 200 })))
+    expect((await publishRichMenu('GENERAL')).error).toContain('ขนาดรูปไม่ตรง')
+    expect((m.provider as MockLineProvider).richMenu).toHaveLength(0)
   })
 })

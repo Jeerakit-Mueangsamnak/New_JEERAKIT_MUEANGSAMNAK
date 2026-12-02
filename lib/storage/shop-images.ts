@@ -9,7 +9,7 @@ import { getSupabaseUrl } from '@/lib/supabase/env'
 
 export const SHOP_IMAGES_BUCKET = 'shop-images'
 
-export type ShopImageFolder = 'logo' | 'forms' | `avatars/${string}`
+export type ShopImageFolder = 'logo' | 'forms' | 'richmenu' | `avatars/${string}`
 
 const INLINE_IMAGE = /^data:(image\/(?:png|jpeg|jpg|webp|gif));base64,([A-Za-z0-9+/=\s]+)$/i
 const EXT: Record<string, string> = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/jpg': 'jpg', 'image/webp': 'webp', 'image/gif': 'gif' }

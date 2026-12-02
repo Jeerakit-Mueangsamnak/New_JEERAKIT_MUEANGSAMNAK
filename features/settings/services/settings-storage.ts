@@ -204,8 +204,6 @@ export interface LineRegisterSettings {
 export interface LineSettings {
   /** policies.line.friend: the welcome text (default on) and the "new friend" notice to the owner (default off) */
   friend: { welcome?: boolean; notifyOwner?: boolean }
-  /** policies.line.catalog: show the price in the product list in LINE (default off) */
-  catalog: { showPrice?: boolean }
   /** policies.line.register */
   register: LineRegisterSettings
   /** Template key → the OWNER's own text; a missing key uses the built-in text. */
@@ -312,7 +310,7 @@ export const DEFAULT_SYSTEM_CONFIG: SystemConfig = {
     appointmentReminder: { enabled: true, daysBefore: 3 },
   },
   // LINE notices are off until the OWNER switches a type on (spec F4).
-  line: { friend: {}, catalog: {}, register: {}, templates: {}, templateCards: {}, other: {} },
+  line: { friend: {}, register: {}, templates: {}, templateCards: {}, other: {} },
   documentNotes: {},
   documentServices: {},
   lineBillCards: [],

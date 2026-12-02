@@ -46,6 +46,7 @@ import { LineBillCardDesigner } from '@/features/settings/components/LineBillCar
 import { LineMessageComposer } from '@/features/settings/components/LineMessageComposer'
 import { LineMembersPanel } from '@/features/settings/components/LineMembersPanel'
 import { LineStaffAlertsPanel } from '@/features/settings/components/line/LineStaffAlertsPanel'
+import { LineCatalogSettings } from '@/features/settings/components/line/LineCatalogSettings'
 import { LineDeliveryLogPanel } from '@/features/settings/components/LineDeliveryLogPanel'
 import { LinePeopleList } from '@/features/settings/components/line/LinePeopleList'
 import { LineInviteArea } from '@/features/settings/components/line/LineInviteArea'
@@ -147,7 +148,7 @@ const HISTORY_PAGES: ReadonlyArray<{ id: HistoryPage; label: string }> = [
   { id: 'CODES', label: 'รหัสเชิญ' },
 ]
 /** The settings pages kept in the LINE settings draft (LineSettingsWorkspace). */
-const DRAFT_SETTINGS: ReadonlySet<SettingsPage> = new Set<SettingsPage>(['FRIEND', 'REGISTER', 'CATALOG'])
+const DRAFT_SETTINGS: ReadonlySet<SettingsPage> = new Set<SettingsPage>(['FRIEND', 'REGISTER'])
 
 /** Old links /line?tab=settings&view=… (chat menu buttons, the bell, older pages) to where that page is now. */
 type Place =
@@ -306,7 +307,18 @@ export function LinePeoplePage() {
     tab === 'SETTINGS' ? (
       <>
         {tabRow('ตั้งค่า LINE', SETTINGS_PAGES, settingsPage, setSettingsPage)}
-        {settingsPage === 'NOTICES' && tabRow('การแจ้งเตือน', NOTICE_PAGES, noticePage, setNoticePage)}
+        {/* การแจ้งเตือน: who is set up, picked from a dropdown (owner 2026-12-02) */}
+        {settingsPage === 'NOTICES' && (
+          <div className="w-60 max-w-full">
+            <CustomSelect
+              value={noticePage}
+              ariaLabel="การแจ้งเตือนของ"
+              buttonClassName={TAB_BUTTON_BASE_CLASSES}
+              onChange={(v) => setNoticePage(v as NoticePage)}
+              options={NOTICE_PAGES.map((p) => ({ value: p.id, label: `แจ้งเตือน · ${p.label}` }))}
+            />
+          </div>
+        )}
         {settingsPage === 'HISTORY' && tabRow('ประวัติ', HISTORY_PAGES, historyPage, setHistoryPage)}
       </>
     ) : null
@@ -488,6 +500,7 @@ export function LinePeoplePage() {
 
           {tab === 'SETTINGS' && settingsPage === 'CONNECTION' && <LineConnectionPanel />}
           {tab === 'SETTINGS' && settingsPage === 'MENU' && <LineRichMenuSettings tabs={null} />}
+          {tab === 'SETTINGS' && settingsPage === 'CATALOG' && <LineCatalogSettings />}
           {tab === 'SETTINGS' && settingsPage === 'NOTICES' && noticePage === 'MEMBER_ALERTS' && <LineStaffAlertsPanel key="MEMBERS" group="MEMBERS" />}
           {tab === 'SETTINGS' && settingsPage === 'NOTICES' && noticePage === 'STAFF_ALERTS' && <LineStaffAlertsPanel key="STAFF" group="STAFF" />}
           {tab === 'SETTINGS' && settingsPage === 'NOTICES' && noticePage === 'OWNER_ALERTS' && <LineStaffAlertsPanel key="OWNERS" group="OWNERS" />}

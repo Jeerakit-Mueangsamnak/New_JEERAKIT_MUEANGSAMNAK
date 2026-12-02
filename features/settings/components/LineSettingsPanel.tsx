@@ -34,7 +34,6 @@ import type { SystemConfig } from '@/features/settings/services/settings-storage
 import { ActionButton, COMMAND_BUTTON_SIZE_CLASSES } from '@/components/common/ActionButton'
 import { LineChatPreview, type LineChatBubble } from '@/features/settings/components/LineChatPreview'
 import { LineSchedulePanel } from '@/features/settings/components/LineSchedulePanel'
-import { LineCatalogSettings } from '@/features/settings/components/line/LineCatalogSettings'
 import { LineFormsRow } from '@/features/settings/components/LineFormsCard'
 import { LineBlockTitle, LineEditorLayout, LineTemplateCard } from '@/features/settings/components/LineEditorLayout'
 import { SETTINGS_ROW_INPUT, SettingsRow, SettingsRowsCard, SettingsSwitch } from '@/features/settings/components/SettingsRows'
@@ -51,13 +50,12 @@ import { SETTINGS_ROW_INPUT, SettingsRow, SettingsRowsCard, SettingsSwitch } fro
 export { LINE_EDITABLE_TEMPLATES } from '@/lib/line/config'
 
 /** The LINE pages that edit the settings draft (each saved on its own). */
-export type LineSettingsView = 'TEMPLATES' | 'SCHEDULE' | 'FRIEND' | 'REGISTER' | 'CATALOG'
+export type LineSettingsView = 'TEMPLATES' | 'SCHEDULE' | 'FRIEND' | 'REGISTER'
 export const LINE_SETTINGS_VIEWS: ReadonlyArray<{ id: LineSettingsView; label: string }> = [
   { id: 'TEMPLATES', label: 'แก้ไขข้อความ' },
   { id: 'SCHEDULE', label: 'แจ้งเตือนลูกค้า' },
   { id: 'FRIEND', label: 'การเพิ่มเพื่อน' },
   { id: 'REGISTER', label: 'การลงทะเบียน' },
-  { id: 'CATALOG', label: 'รายการสินค้า' },
 ]
 
 /** Sample values for the chat preview only (never real data). */
@@ -307,7 +305,7 @@ interface LineSettingsPanelProps {
   config: SystemConfig
   setConfig: Dispatch<SetStateAction<SystemConfig>>
   view: LineSettingsView
-  /** The pages made of one card (การเพิ่มเพื่อน, การลงทะเบียน, รายการสินค้า): the page save buttons, in the last row of the card */
+  /** The pages made of one card (การเพิ่มเพื่อน, การลงทะเบียน): the page save buttons, in the last row of the card */
   footer?: ReactNode
   /** แก้ไขข้อความ: which of the four groups of texts is open (all of them when left out) */
   templateCategory?: LineTemplateCategory
@@ -361,15 +359,8 @@ export function LineSettingsPanel({ config, setConfig, view, footer, templateCat
     })
   }
 
-  if (view === 'SCHEDULE') {
-    return (
-      <div className="flex-1 min-h-0 overflow-y-auto p-3">
-        <LineSchedulePanel config={config} setConfig={setConfig} />
-      </div>
-    )
-  }
+  if (view === 'SCHEDULE') return <LineSchedulePanel config={config} setConfig={setConfig} />
 
-  if (view === 'CATALOG') return <LineCatalogSettings config={config} setConfig={setConfig} footer={footer} />
 
   const welcomeOn = line.friend.welcome !== false
   if (view === 'FRIEND') {

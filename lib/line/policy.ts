@@ -49,11 +49,6 @@ export function validateLinePolicy(line: unknown): LinePolicyCheck {
       for (const [f, on] of Object.entries(value)) {
         if ((f !== 'welcome' && f !== 'notifyOwner') || typeof on !== 'boolean') return { ok: false, path: `line.friend.${f.slice(0, 60)}` }
       }
-    } else if (key === 'catalog') {
-      if (!isObject(value)) return { ok: false, path: 'line.catalog' }
-      for (const [f, on] of Object.entries(value)) {
-        if (f !== 'showPrice' || typeof on !== 'boolean') return { ok: false, path: `line.catalog.${f.slice(0, 60)}` }
-      }
     } else if (key === 'register') {
       if (!isObject(value)) return { ok: false, path: 'line.register' }
       for (const [f, v] of Object.entries(value)) {

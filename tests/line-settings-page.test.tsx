@@ -98,14 +98,14 @@ describe('ตั้งค่า LINE in คนใน LINE', () => {
 describe('policies.line in the settings model', () => {
   it('reads templates and keeps the keys this screen does not edit', () => {
     const cfg = rowToConfig(row({ line: { linkMaxFailures: 5, templates: { TEST: 'ทดสอบ {ชื่อร้าน}' } } }))
-    expect(cfg.line).toEqual({ friend: {}, catalog: {}, register: {}, templates: { TEST: 'ทดสอบ {ชื่อร้าน}' }, templateCards: {}, other: { linkMaxFailures: 5 } })
+    expect(cfg.line).toEqual({ friend: {}, register: {}, templates: { TEST: 'ทดสอบ {ชื่อร้าน}' }, templateCards: {}, other: { linkMaxFailures: 5 } })
     expect(sectionPatch('line', cfg)).toEqual({
       policies: { line: { linkMaxFailures: 5, templates: { TEST: 'ทดสอบ {ชื่อร้าน}' } } },
     })
   })
 
   it('sends only non-empty texts, in a stable order', () => {
-    const cfg = { ...DEFAULT_SYSTEM_CONFIG, line: { friend: {}, catalog: {}, register: {}, templates: { TASK_NEW: '  ', TASK_DONE: ' เสร็จ {เรื่อง} ' }, templateCards: {}, other: {} } }
+    const cfg = { ...DEFAULT_SYSTEM_CONFIG, line: { friend: {}, register: {}, templates: { TASK_NEW: '  ', TASK_DONE: ' เสร็จ {เรื่อง} ' }, templateCards: {}, other: {} } }
     expect(JSON.stringify(sectionPatch('line', cfg))).toBe(
       JSON.stringify({ policies: { line: { templates: { TASK_DONE: 'เสร็จ {เรื่อง}' } } } }),
     )
@@ -134,9 +134,9 @@ describe('policies.line in the settings model', () => {
   })
 
   it('refuses a text that uses a placeholder its message does not have', () => {
-    const cfg = { ...DEFAULT_SYSTEM_CONFIG, line: { friend: {}, catalog: {}, register: {}, templates: { TASK_NEW: 'งาน {ชื่อลูกค้า}' }, templateCards: {}, other: {} } }
+    const cfg = { ...DEFAULT_SYSTEM_CONFIG, line: { friend: {}, register: {}, templates: { TASK_NEW: 'งาน {ชื่อลูกค้า}' }, templateCards: {}, other: {} } }
     expect(validateSection('line', cfg)).toMatch(/ตัวแปร/)
-    const ok = { ...DEFAULT_SYSTEM_CONFIG, line: { friend: {}, catalog: {}, register: {}, templates: { TASK_NEW: 'งานจาก {ผู้สั่ง}: {เรื่อง}' }, templateCards: {}, other: {} } }
+    const ok = { ...DEFAULT_SYSTEM_CONFIG, line: { friend: {}, register: {}, templates: { TASK_NEW: 'งานจาก {ผู้สั่ง}: {เรื่อง}' }, templateCards: {}, other: {} } }
     expect(validateSection('line', ok)).toBeNull()
   })
 })

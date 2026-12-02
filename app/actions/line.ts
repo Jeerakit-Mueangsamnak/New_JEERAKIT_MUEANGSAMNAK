@@ -13,7 +13,8 @@ import { LINE_ALERT_GROUPS, validLineAlertPrefs, type LineAlertGroup, type LineA
 import { billDesignMessage, cardMessage, type FlexButton } from '@/lib/line/flex'
 import { isLineCardColor, LINE_CARD_COLORS, LINE_CARD_LIMITS } from '@/lib/line/bill-card-design'
 import { SHOP_LINE_CARDS_COLUMN, SHOP_LINE_ID_COLUMN, SHOP_LINE_TEMPLATES_COLUMN } from '@/lib/line/policy'
-import { pngSize, richMenuBody, richMenuItems, richMenuLabel, richMenuSize, RICH_MENU_KINDS, validateRichMenuImage, type RichMenuKind } from '@/lib/line/rich-menu'
+import { jpegSize, pngSize, richMenuBody, richMenuCells, richMenuItems, richMenuLabel, richMenuSize, RICH_MENU_KINDS, RICH_MENU_LABEL_MAX, validateRichMenuImage, type RichMenuKind } from '@/lib/line/rich-menu'
+import { getSupabaseUrl } from '@/lib/supabase/env'
 
 /** store_settings read through SHOP_LINE_ID_COLUMN / SHOP_LINE_TEMPLATES_COLUMN (not the whole policies). */
 type ShopLineId = { line_id?: string | null }
@@ -84,6 +85,7 @@ const ERRORS: Array<[RegExp, string]> = [
   [/^INVALID_AMOUNT/, 'จำนวนเงินไม่ถูกต้อง'],
   [/^LINE_TASK_STATUS_INVALID/, 'สถานะไม่ถูกต้อง (หมายเหตุไม่เกิน 500 ตัวอักษร)'],
   [/^INVALID_ALERTS|^INVALID_GROUP/, 'การตั้งค่าแจ้งเตือนไม่ถูกต้อง กรุณาลองใหม่'],
+  [/^LINE_MENU_INVALID/, 'ข้อมูลเมนูไม่ถูกต้อง (ข้อความ 1–40 ตัวอักษร และรูปของร้าน) กรุณาลองใหม่'],
   [/^PERSON_NOT_FOUND/, 'ไม่พบพนักงานคนนี้ หรือถูกระงับแล้ว กรุณารีเฟรช'],
   [/PGRST202|Could not find the function/, 'ระบบ LINE ยังไม่พร้อมในฐานข้อมูลนี้'],
 ]
@@ -940,6 +942,8 @@ export interface LineCatalogProduct {
   name: string
   active: boolean
   line_listed: boolean
+  /** show this product's price in LINE (owner 2026-12-02: a switch per product) */
+  line_show_price: boolean
   can_sell: boolean
   can_rent: boolean
   sale_price: number | null
@@ -957,14 +961,22 @@ export interface LineCatalogCategory {
 
 /** Every category with its products and what is ticked (the owner sees the prices already; no cost is sent). */
 export async function getLineCatalogAdmin() {
-  return callRpc<{ show_price: boolean; categories: LineCatalogCategory[] }>('line_catalog_admin', {})
+  return callRpc<{ categories: LineCatalogCategory[] }>('line_catalog_admin', {})
 }
 
-/** Tick / untick one category (with its place in the list), one product, or every product of a category. */
-export async function setLineCatalog(kind: 'CATEGORY' | 'PRODUCT' | 'CATEGORY_PRODUCTS', id: string, listed: boolean, order?: number) {
-  if (!['CATEGORY', 'PRODUCT', 'CATEGORY_PRODUCTS'].includes(kind) || !UUID.test(id || '')) return bad('ไม่พบหมวดหมู่หรือสินค้านี้')
-  if (order !== undefined && (!Number.isInteger(order) || order < 0 || order > 9999)) return bad('ลำดับต้องเป็นเลข 0–9999')
-  return callRpc<{ kind: string; id: string; listed: boolean; rows: number }>('line_catalog_set', { p_kind: kind, p_id: id, p_listed: listed, p_order: order ?? null })
+/** รายการสินค้า › บันทึก (owner 2026-12-02): every changed category (shown, order) and product (shown, price) in one step. */
+export async function saveLineCatalog(
+  categories: Array<{ id: string; listed: boolean; order: number }>,
+  products: Array<{ id: string; listed: boolean; show_price: boolean }>,
+) {
+  if (!Array.isArray(categories) || !Array.isArray(products) || categories.length > 500 || products.length > 5000) return bad('ข้อมูลไม่ถูกต้อง กรุณาลองใหม่')
+  if (categories.some((c) => !UUID.test(c.id || '') || typeof c.listed !== 'boolean' || !Number.isInteger(c.order) || c.order < 0 || c.order > 9999))
+    return bad('ลำดับต้องเป็นเลข 0–9999')
+  if (products.some((p) => !UUID.test(p.id || '') || typeof p.listed !== 'boolean' || typeof p.show_price !== 'boolean')) return bad('ไม่พบหมวดหมู่หรือสินค้านี้')
+  return callRpc<{ categories: number; products: number }>('line_catalog_save', {
+    p_categories: categories.map((c) => ({ id: c.id, listed: c.listed, order: c.order })),
+    p_products: products.map((p) => ({ id: p.id, listed: p.listed, show_price: p.show_price })),
+  })
 }
 
 // ── เมนู LINE: the chat menus (owner 2026-11-21) ──────────────────────────────
@@ -977,13 +989,23 @@ export interface RichMenuInfo {
   on_menu: number
   published_at: string | null
   items: string[]
-  /** The picture in /public, for the preview */
+  /** The picture shown and published: the shop's own (drawn from its cells) or the built-in one in /public */
   image: string
+  /** The shop's own cells (owner 2026-12-03: a text and a picture per cell); null = the built-in menu */
+  design: RichMenuDesign | null
 }
+
+export interface RichMenuDesign {
+  cells: Array<{ label: string; image: string | null }>
+  image_url: string
+  updated_at: string
+}
+
+type RichMenuStatusRow = { kind: RichMenuKind; published_at: string | null; people: number; on_menu: number; design: RichMenuDesign | null }
 
 /** The four menus as the owner sees them. Nothing is published by looking. */
 export async function getRichMenuStatus(): Promise<LineActionResult<{ mode: 'mock' | 'live'; menus: RichMenuInfo[] }>> {
-  const r = await callRpc<Array<{ kind: RichMenuKind; published_at: string | null; people: number; on_menu: number }>>('line_rich_menu_status', {})
+  const r = await callRpc<RichMenuStatusRow[]>('line_rich_menu_status', {})
   if (!r.success || !r.data) return { success: false, error: r.error }
   const ctx = { phone: null, registerUrl: liffUrl('register') }
   return {
@@ -992,14 +1014,16 @@ export async function getRichMenuStatus(): Promise<LineActionResult<{ mode: 'moc
       mode: lineDeliveryMode(),
       menus: RICH_MENU_KINDS.map((kind) => {
         const row = r.data?.find((x) => x.kind === kind)
+        const design = row?.design ?? null
         return {
           kind,
           label: richMenuLabel(kind),
           people: Number(row?.people ?? 0),
           on_menu: Number(row?.on_menu ?? 0),
           published_at: row?.published_at ?? null,
-          items: richMenuItems(kind, ctx).map((i) => i.label),
-          image: `/line/rich-menu/${kind}.png`,
+          items: richMenuItems(kind, ctx, design?.cells.map((c) => c.label)).map((i) => i.label),
+          image: design?.image_url ?? `/line/rich-menu/${kind}.png`,
+          design,
         }
       }),
     },
@@ -1011,8 +1035,9 @@ const MENU_MOCK = 'เซิร์ฟเวอร์ยังอยู่ใน�
 /** Everything a publish / un-publish needs before it touches LINE; the OWNER check is the database's (line_rich_menu_status). */
 async function menuSetup(kind: RichMenuKind) {
   if (!RICH_MENU_KINDS.includes(kind)) return { error: 'คำขอไม่สมบูรณ์ กรุณาลองใหม่' } as const
-  const guard = await callRpc('line_rich_menu_status', {})
+  const guard = await callRpc<RichMenuStatusRow[]>('line_rich_menu_status', {})
   if (!guard.success) return { error: guard.error } as const
+  const design = guard.data?.find((x) => x.kind === kind)?.design ?? null
   if (lineDeliveryMode() !== 'live') return { error: MENU_MOCK } as const
   const { createSupabaseLineStore } = await import('@/lib/line/supabase-store')
   const store = createSupabaseLineStore()
@@ -1020,7 +1045,31 @@ async function menuSetup(kind: RichMenuKind) {
   if (!accessToken) return { error: 'ยังไม่ได้ตั้งค่าการเชื่อมต่อ LINE' } as const
   const supabase = await createServerSupabase()
   const { data: auth } = await supabase.auth.getUser()
-  return { store, provider: createLineProvider(accessToken), actor: auth.user?.id ?? null } as const
+  return { store, provider: createLineProvider(accessToken), actor: auth.user?.id ?? null, design } as const
+}
+
+/** A menu picture in this project's shop-images bucket (richmenu/<sha256>.<ext>), as the database checks it too. */
+const isMenuPicture = (url: string | null | undefined) => {
+  const base = getSupabaseUrl().replace(/\/+$/, '')
+  return Boolean(base && typeof url === 'string' && url.startsWith(`${base}/storage/v1/object/public/shop-images/richmenu/`) && /\/richmenu\/[0-9a-f]{64}\.(jpg|jpeg|png|webp)$/.test(url))
+}
+
+/**
+ * แก้ไขเมนู › บันทึก (OWNER, owner 2026-12-03): the text and picture of every cell, and the menu picture the browser drew
+ * from them (already in shop-images/richmenu/). Takes effect in LINE with the next เผยแพร่.
+ */
+export async function saveRichMenuDesign(kind: RichMenuKind, cells: Array<{ label: string; image: string | null }>, imageUrl: string) {
+  if (!RICH_MENU_KINDS.includes(kind) || !Array.isArray(cells) || cells.length !== richMenuCells(kind).length) return bad('คำขอไม่สมบูรณ์ กรุณาลองใหม่')
+  const clean = cells.map((c) => ({ label: String(c?.label ?? '').trim(), image: c?.image ?? null }))
+  if (clean.some((c) => c.label.length < 1 || c.label.length > RICH_MENU_LABEL_MAX)) return bad(`ข้อความแต่ละช่องต้องมี 1–${RICH_MENU_LABEL_MAX} ตัวอักษร`)
+  if (clean.some((c) => c.image !== null && !isMenuPicture(c.image)) || !isMenuPicture(imageUrl)) return bad('รูปเมนูไม่ถูกต้อง กรุณาเลือกรูปใหม่')
+  return callRpc<{ kind: RichMenuKind }>('line_rich_menu_design_save', { p_kind: kind, p_cells: clean, p_image_url: imageUrl })
+}
+
+/** แก้ไขเมนู › คืนค่าเริ่มต้น: back to the built-in menu (takes effect in LINE with the next เผยแพร่). */
+export async function resetRichMenuDesign(kind: RichMenuKind) {
+  if (!RICH_MENU_KINDS.includes(kind)) return bad('คำขอไม่สมบูรณ์ กรุณาลองใหม่')
+  return callRpc<{ kind: RichMenuKind }>('line_rich_menu_design_save', { p_kind: kind, p_cells: null, p_image_url: null })
 }
 
 /**
@@ -1030,34 +1079,39 @@ async function menuSetup(kind: RichMenuKind) {
 export async function publishRichMenu(kind: RichMenuKind): Promise<LineActionResult<{ kind: RichMenuKind }>> {
   const setup = await menuSetup(kind)
   if ('error' in setup) return bad(setup.error ?? 'ทำรายการไม่สำเร็จ')
-  const { store, provider, actor } = setup
+  const { store, provider, actor, design } = setup
   const { createRichMenu, uploadRichMenuImage, setDefaultRichMenu } = provider
   if (!createRichMenu || !uploadRichMenuImage || !setDefaultRichMenu) return bad(MENU_MOCK)
 
+  // the shop's own picture (drawn from its cells) when the menu was edited, else the built-in one in /public
   const site = (process.env.NEXT_PUBLIC_SITE_URL ?? '').replace(/\/+$/, '')
-  if (!/^https:\/\//.test(site)) return bad('ยังไม่ได้ตั้งที่อยู่เว็บ (NEXT_PUBLIC_SITE_URL) จึงอ่านรูปเมนูไม่ได้')
+  if (!design && !/^https:\/\//.test(site)) return bad('ยังไม่ได้ตั้งที่อยู่เว็บ (NEXT_PUBLIC_SITE_URL) จึงอ่านรูปเมนูไม่ได้')
+  if (design && !isMenuPicture(design.image_url)) return bad('รูปเมนูไม่ถูกต้อง กรุณาบันทึกเมนูใหม่')
   let bytes: Uint8Array
   try {
-    const res = await fetch(`${site}/line/rich-menu/${kind}.png`, { cache: 'no-store' })
+    const res = await fetch(design ? design.image_url : `${site}/line/rich-menu/${kind}.png`, { cache: 'no-store' })
     if (!res.ok) throw new Error(String(res.status))
     bytes = new Uint8Array(await res.arrayBuffer())
   } catch {
     return bad('อ่านรูปเมนูไม่สำเร็จ กรุณาลองใหม่')
   }
-  const size = pngSize(bytes)
-  const refused = size ? validateRichMenuImage({ ...size, bytes: bytes.byteLength, type: 'image/png' }) : 'รูปเมนูไม่ใช่ไฟล์ PNG'
+  const png = pngSize(bytes)
+  const jpeg = png ? null : jpegSize(bytes)
+  const size = png ?? jpeg
+  const type = png ? 'image/png' : 'image/jpeg'
+  const refused = size ? validateRichMenuImage({ ...size, bytes: bytes.byteLength, type }) : 'รูปเมนูต้องเป็นไฟล์ PNG หรือ JPEG'
   if (refused) return bad(refused)
   const want = richMenuSize(kind)
   if (size && (size.width !== want.width || size.height !== want.height)) return bad('ขนาดรูปไม่ตรงกับช่องปุ่มของเมนู ให้สร้างรูปใหม่')
 
   const shop = await cronShop()
-  const created = await createRichMenu.call(provider, richMenuBody(kind, { phone: shop.phone, registerUrl: liffUrl('register') }))
+  const created = await createRichMenu.call(provider, richMenuBody(kind, { phone: shop.phone, registerUrl: liffUrl('register') }, design?.cells.map((c) => c.label)))
   if (!created.ok || !created.richMenuId) return bad('LINE ไม่รับเมนูนี้ กรุณาตรวจการเชื่อมต่อ LINE แล้วลองใหม่')
   const id = created.richMenuId
   const undo = async () => {
     await provider.deleteRichMenu?.(id).catch(() => undefined)
   }
-  const up = await uploadRichMenuImage.call(provider, id, bytes, 'image/png')
+  const up = await uploadRichMenuImage.call(provider, id, bytes, type)
   if (!up.ok) {
     await undo()
     return bad('LINE ไม่รับรูปเมนู กรุณาลองใหม่')

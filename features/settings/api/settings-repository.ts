@@ -184,7 +184,7 @@ export function rowToConfig(row: StoreSettingsRow): SystemConfig {
   ) as unknown as NotificationSettings
 
   const reorder = num(pol.default_reorder_point) ?? num(legacy.productStock?.defaultMinimumStock)
-  const { templates: lineTemplates, templateCards: lineCards, friend: lineFriend, catalog: lineCatalog, register: lineRegister, ...lineOther } = obj(pol.line)
+  const { templates: lineTemplates, templateCards: lineCards, friend: lineFriend, register: lineRegister, ...lineOther } = obj(pol.line)
 
   return {
     timezone: row.timezone || d.timezone,
@@ -218,7 +218,6 @@ export function rowToConfig(row: StoreSettingsRow): SystemConfig {
     line: {
       templates: Object.fromEntries(Object.entries(obj(lineTemplates)).filter(([, t]) => typeof t === 'string')) as Record<string, string>,
       friend: pickBooleans(obj(lineFriend), ['welcome', 'notifyOwner']),
-      catalog: pickBooleans(obj(lineCatalog), ['showPrice']),
       register: parseLineRegister(obj(lineRegister)),
       templateCards: Object.fromEntries(
         Object.keys(obj(lineCards))
@@ -369,7 +368,6 @@ export function sectionPatch(section: SettingsSection, cfg: SystemConfig): Recor
           line: {
             ...l.other,
             ...(Object.keys(l.friend).length > 0 ? { friend: l.friend } : {}),
-            ...(Object.keys(l.catalog).length > 0 ? { catalog: l.catalog } : {}),
             ...(Object.keys(serializeLineRegister(l.register)).length > 0 ? { register: serializeLineRegister(l.register) } : {}),
             templates: Object.fromEntries(
               sortedEntries(l.templates)

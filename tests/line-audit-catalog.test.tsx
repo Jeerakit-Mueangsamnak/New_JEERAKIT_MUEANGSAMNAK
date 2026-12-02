@@ -5,13 +5,15 @@ import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { lineAuditAction, lineAuditDetail } from '@/features/settings/components/line/line-audit-format'
 
 /**
- * Owner 2026-12-02: ประวัติ › การตรวจสอบ must read in Thai (no codes, no raw data); รายการสินค้า orders the categories with
- * ▲ ▼, numbered 1, 2, 3 … in the order LINE shows them.
+ * Owner 2026-12-02: ประวัติ › การตรวจสอบ must read in Thai (no codes, no raw data); รายการสินค้า is three columns with a
+ * display order per category, a show and a price switch per product, and one บันทึก.
  */
 
-const m = vi.hoisted(() => ({ admin: vi.fn(), set: vi.fn(), toast: vi.fn() }))
-vi.mock('@/app/actions/line', () => ({ getLineCatalogAdmin: m.admin, setLineCatalog: m.set }))
+const m = vi.hoisted(() => ({ admin: vi.fn(), save: vi.fn(), toast: vi.fn() }))
+vi.mock('@/app/actions/line', () => ({ getLineCatalogAdmin: m.admin, saveLineCatalog: m.save }))
+vi.mock('@/lib/contexts/SystemSettingsContext', () => ({ useSystemSettings: () => ({ settings: { business: { businessName: 'ร้าน' } } }) }))
 vi.mock('@/components/common/Toast', () => ({ useToast: () => ({ showToast: m.toast }) }))
+vi.mock('@/components/common/ConfirmDialogProvider', () => ({ useConfirm: () => vi.fn(async () => true) }))
 
 import { LineCatalogSettings } from '@/features/settings/components/line/LineCatalogSettings'
 
@@ -35,44 +37,105 @@ describe('การตรวจสอบ in Thai', () => {
   })
 })
 
-const cat = (id: string, name: string, line_order: number) => ({ id, name, line_order, line_listed: true, active: true, products: [] })
-const config = { business: { businessName: 'ร้าน' }, line: { catalog: {} } } as never
+const A = '11111111-2222-4333-8444-0000000000a1'
+const B = '11111111-2222-4333-8444-0000000000b1'
+const C = '11111111-2222-4333-8444-0000000000c1'
+const P1 = '11111111-2222-4333-8444-0000000000d1'
+const P2 = '11111111-2222-4333-8444-0000000000d2'
+const prod = (id: string, name: string, line_listed = false, line_show_price = false) => ({
+  id, name, active: true, line_listed, line_show_price, can_rent: true, can_sell: false, rental_price: 50, sale_price: null, unit: 'ชิ้น',
+})
+const cats = () => [
+  { id: A, name: 'แบบเสา', line_order: 0, line_listed: false, active: true, products: [prod(P1, 'เสา 20'), prod(P2, 'เสา 30')] },
+  { id: B, name: 'นั่งร้าน', line_order: 1, line_listed: true, active: true, products: [] },
+  { id: C, name: 'แบบคาน', line_order: 0, line_listed: false, active: true, products: [] },
+]
+const sw = (name: string) => screen.getByRole('switch', { name }) as HTMLInputElement
+const saveBtn = () => screen.getByRole('button', { name: 'บันทึก' }) as HTMLButtonElement
 
-describe('รายการสินค้า: category order', () => {
+describe('รายการสินค้า: three columns, one บันทึก', () => {
   beforeEach(() => {
     vi.clearAllMocks()
-    m.admin.mockResolvedValue({ success: true, data: { categories: [cat('a', 'แบบเสา', 0), cat('b', 'นั่งร้าน', 1), cat('c', 'แบบคาน', 0)] } })
-    m.set.mockResolvedValue({ success: true, data: {} })
+    m.admin.mockResolvedValue({ success: true, data: { categories: cats() } })
+    m.save.mockResolvedValue({ success: true, data: { categories: 1, products: 2 } })
   })
   afterEach(cleanup)
 
-  it('lists in LINE order (number, then name) and ▼ saves 1, 2, 3 for the categories that move', async () => {
+  async function show() {
     await act(async () => {
-      render(<LineCatalogSettings config={config} setConfig={vi.fn()} />)
+      render(<LineCatalogSettings />)
     })
-    const names = () => screen.getAllByRole('switch', { name: /^แสดงหมวด / }).map((s) => s.getAttribute('aria-label'))
-    expect(names()).toEqual(['แสดงหมวด แบบคาน', 'แสดงหมวด แบบเสา', 'แสดงหมวด นั่งร้าน'])
-    expect((screen.getByRole('button', { name: 'เลื่อนหมวด แบบคาน ขึ้น' }) as HTMLButtonElement).disabled).toBe(true)
-    await act(async () => {
-      fireEvent.click(screen.getByRole('button', { name: 'เลื่อนหมวด แบบคาน ลง' }))
-    })
-    expect(m.set.mock.calls).toEqual([
-      ['CATEGORY', 'a', true, 1],
-      ['CATEGORY', 'c', true, 2],
-      ['CATEGORY', 'b', true, 3],
-    ])
-    expect(names()).toEqual(['แสดงหมวด แบบเสา', 'แสดงหมวด แบบคาน', 'แสดงหมวด นั่งร้าน'])
+  }
+
+  it('left: the categories in LINE order, each with its display order in front of the name; nothing is saved until บันทึก', async () => {
+    await show()
+    const names = screen.getAllByRole('switch', { name: /^แสดงหมวด / }).map((s) => s.getAttribute('aria-label'))
+    expect(names).toEqual(['แสดงหมวด แบบคาน', 'แสดงหมวด แบบเสา', 'แสดงหมวด นั่งร้าน'])
+    expect(screen.getByLabelText('ลำดับการแสดงของหมวด นั่งร้าน')).toBeTruthy()
+    expect(saveBtn().disabled).toBe(true)
+    expect(screen.queryByRole('switch', { name: 'แสดงราคาในรายการสินค้า' })).toBeNull()
   })
 
-  it('a refused save says so and reads the list again', async () => {
-    m.set.mockResolvedValueOnce({ success: false, error: 'บัญชีนี้ไม่มีสิทธิ์ทำรายการนี้' })
+  it('switching a category on shows all its products; price switches per product; บันทึก sends only what changed', async () => {
+    await show()
     await act(async () => {
-      render(<LineCatalogSettings config={config} setConfig={vi.fn()} />)
+      fireEvent.click(screen.getByText('แบบเสา'))
+    })
+    expect(sw('แสดง เสา 20').checked).toBe(false)
+    expect(sw('แสดงราคา เสา 20').disabled).toBe(true)
+    await act(async () => {
+      fireEvent.click(sw('แสดงหมวด แบบเสา'))
+    })
+    expect(sw('แสดง เสา 20').checked).toBe(true)
+    expect(sw('แสดง เสา 30').checked).toBe(true)
+    await act(async () => {
+      fireEvent.click(sw('แสดงราคา เสา 20'))
+    })
+    expect(saveBtn().disabled).toBe(false)
+    await act(async () => {
+      fireEvent.click(saveBtn())
+    })
+    expect(m.save).toHaveBeenCalledWith(
+      [{ id: A, listed: true, order: 0 }],
+      [
+        { id: P1, listed: true, show_price: true },
+        { id: P2, listed: true, show_price: false },
+      ],
+    )
+    expect(m.toast).toHaveBeenCalledWith('บันทึกแล้ว', expect.any(String), 'SUCCESS')
+  })
+
+  it('เลือกทั้งหมด / ล้างทั้งหมด under the products; คืนค่าที่บันทึกไว้ puts the page back', async () => {
+    await show()
+    await act(async () => {
+      fireEvent.click(screen.getByText('แบบเสา'))
     })
     await act(async () => {
-      fireEvent.click(screen.getByRole('button', { name: 'เลื่อนหมวด แบบเสา ลง' }))
+      fireEvent.click(screen.getByRole('button', { name: 'เลือกทั้งหมด' }))
+    })
+    expect(sw('แสดง เสา 30').checked).toBe(true)
+    expect(sw('แสดงหมวด แบบเสา').checked).toBe(true)
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'ล้างทั้งหมด' }))
+    })
+    expect(sw('แสดง เสา 30').checked).toBe(false)
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'คืนค่าที่บันทึกไว้' }))
+    })
+    expect(sw('แสดงหมวด แบบเสา').checked).toBe(false)
+    expect(saveBtn().disabled).toBe(true)
+  })
+
+  it('a refused save says so and keeps the change', async () => {
+    m.save.mockResolvedValueOnce({ success: false, error: 'บัญชีนี้ไม่มีสิทธิ์ทำรายการนี้' })
+    await show()
+    await act(async () => {
+      fireEvent.click(sw('แสดงหมวด แบบคาน'))
+    })
+    await act(async () => {
+      fireEvent.click(saveBtn())
     })
     expect(m.toast).toHaveBeenCalledWith('บันทึกไม่สำเร็จ', 'บัญชีนี้ไม่มีสิทธิ์ทำรายการนี้', 'ERROR')
-    expect(m.admin).toHaveBeenCalledTimes(2)
+    expect(sw('แสดงหมวด แบบคาน').checked).toBe(true)
   })
 })

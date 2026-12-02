@@ -73,17 +73,16 @@ export function resetSection(drafts: SectionDrafts, section: SettingsSection, se
  * ตั้งค่า LINE (in คนใน LINE) has sub-pages; บันทึกการตั้งค่า saves only the sub-page that is open
  * (owner 2026-11-06: "บันทึกหน้าต่อหน้า"). Each saving sub-page owns one part of policies.line.
  */
-export type LinePart = 'friend' | 'catalog' | 'register' | 'templates' | 'templateCards' | 'other'
+export type LinePart = 'friend' | 'register' | 'templates' | 'templateCards' | 'other'
 /** One part, or the parts a page owns (การลงทะเบียน edits `register` and the code limits kept in `other`). */
 export type LineParts = LinePart | readonly LinePart[]
 export const LINE_VIEW_PART: Readonly<Record<string, LineParts>> = {
   FRIEND: 'friend',
-  CATALOG: 'catalog',
   REGISTER: ['register', 'other'],
   TEMPLATES: ['templates', 'templateCards'],
   SCHEDULE: 'other',
 }
-const LINE_PARTS: readonly LinePart[] = ['friend', 'catalog', 'register', 'templates', 'templateCards', 'other']
+const LINE_PARTS: readonly LinePart[] = ['friend', 'register', 'templates', 'templateCards', 'other']
 const asParts = (part: LineParts): readonly LinePart[] => (typeof part === 'string' ? [part] : part)
 
 /** The config this sub-page's บันทึก sends: the saved LINE settings with only `part` taken from the draft. */

@@ -82,9 +82,28 @@ function actionOf(id: string, label: string, ctx: RichMenuContext): RichMenuActi
   }
 }
 
-export function richMenuItems(kind: RichMenuKind, ctx: RichMenuContext): RichMenuItem[] {
-  return file(kind).items.map((it) => ({ id: it.id, label: it.label, action: actionOf(it.id, it.label, ctx) }))
+/**
+ * The buttons of one menu. `labels` (owner 2026-12-03: a text per cell, from line_rich_menu_designs) replaces the built-in
+ * names cell by cell; what a button does never changes.
+ */
+export function richMenuItems(kind: RichMenuKind, ctx: RichMenuContext, labels?: ReadonlyArray<string | null | undefined>): RichMenuItem[] {
+  return file(kind).items.map((it, i) => {
+    const label = labels?.[i]?.trim() || it.label
+    return { id: it.id, label, action: actionOf(it.id, label, ctx) }
+  })
 }
+
+/** The grid of one menu for drawing it (columns, rows, background and the built-in names in cell order). */
+export function richMenuGrid(kind: RichMenuKind): { cols: number; rows: number; colour: string; labels: string[] } {
+  const m = file(kind)
+  return { cols: m.cols, rows: m.rows, colour: m.colour, labels: m.items.map((it) => it.label) }
+}
+
+/**
+ * The text of one cell (on the picture, and what the chat shows when it is pressed). LINE keeps only the first 20
+ * characters as the button's hidden name (action label, cut in richMenuBody); the built-in names are up to 24 already.
+ */
+export const RICH_MENU_LABEL_MAX = 40
 
 export function richMenuSize(kind: RichMenuKind): { width: number; height: number } {
   return { width: RICH_MENU_WIDTH, height: RICH_MENU_ROW_HEIGHT * file(kind).rows }
@@ -104,9 +123,9 @@ export function richMenuCells(kind: RichMenuKind): Array<{ x: number; y: number;
   return cells
 }
 
-/** The body of "create rich menu". */
-export function richMenuBody(kind: RichMenuKind, ctx: RichMenuContext) {
-  const items = richMenuItems(kind, ctx)
+/** The body of "create rich menu" (with the shop's own cell texts when the menu was edited). */
+export function richMenuBody(kind: RichMenuKind, ctx: RichMenuContext, labels?: ReadonlyArray<string | null | undefined>) {
+  const items = richMenuItems(kind, ctx, labels)
   const cells = richMenuCells(kind)
   if (items.length !== cells.length) throw new Error(`RICH_MENU_GRID:${kind}`)
   return {
@@ -137,6 +156,22 @@ export function pngSize(bytes: Uint8Array): { width: number; height: number } | 
   if (bytes.length < 24 || sig.some((b, i) => bytes[i] !== b)) return null
   const v = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength)
   return { width: v.getUint32(16), height: v.getUint32(20) }
+}
+
+/** Width / height of a JPEG from its frame header (SOF0–SOF15 except DHT / JPG / DAC), no image library needed. */
+export function jpegSize(bytes: Uint8Array): { width: number; height: number } | null {
+  if (bytes.length < 4 || bytes[0] !== 0xff || bytes[1] !== 0xd8) return null
+  let i = 2
+  while (i + 9 < bytes.length) {
+    if (bytes[i] !== 0xff) return null
+    const marker = bytes[i + 1]
+    const len = (bytes[i + 2] << 8) | bytes[i + 3]
+    if (marker >= 0xc0 && marker <= 0xcf && marker !== 0xc4 && marker !== 0xc8 && marker !== 0xcc) {
+      return { height: (bytes[i + 5] << 8) | bytes[i + 6], width: (bytes[i + 7] << 8) | bytes[i + 8] }
+    }
+    i += 2 + len
+  }
+  return null
 }
 
 /** Who a person is for the menu: only what the shop has confirmed (a linked customer / owner / staff), else general. */

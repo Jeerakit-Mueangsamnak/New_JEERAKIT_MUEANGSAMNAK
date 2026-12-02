@@ -9,6 +9,7 @@ import { thaiDateTime } from '@/features/settings/components/line/line-people-mo
 export const LINE_AUDIT_ACTION: Record<string, string> = {
   LINE_ALERT_PREFS_SAVE: 'ตั้งค่าแจ้งเตือนรายคน',
   LINE_CATALOG_SET: 'ตั้งค่ารายการสินค้าใน LINE',
+  LINE_CATALOG_SAVE: 'บันทึกรายการสินค้าใน LINE',
   LINE_CHANNEL_UPDATE: 'บันทึกการเชื่อมต่อ LINE',
   LINE_CHANNEL_CLEAR: 'ล้างการเชื่อมต่อ LINE',
   LINE_CODE_REVOKE: 'ยกเลิกรหัสเชิญ',
@@ -34,6 +35,8 @@ export const LINE_AUDIT_ACTION: Record<string, string> = {
   LINE_RETURN_REQUEST: 'ลูกค้าขอนัดส่งคืนสินค้า',
   LINE_RICH_MENU_PUBLISH: 'ใช้งานเมนู LINE',
   LINE_RICH_MENU_CLEAR: 'ลบเมนู LINE',
+  LINE_RICH_MENU_DESIGN_SAVE: 'แก้ไขเมนู LINE',
+  LINE_RICH_MENU_DESIGN_RESET: 'คืนค่าเริ่มต้นเมนู LINE',
   LINE_SEND: 'ส่งข้อความ LINE',
   LINE_SHOP_MESSAGE: 'ร้านส่งข้อความ',
   LINE_SLIP_SUBMIT: 'ลูกค้าแนบสลิป',
@@ -69,10 +72,13 @@ const when = (v: unknown) => (typeof v === 'string' && !Number.isNaN(Date.parse(
 
 /** label + how to show the value; a value that cannot be shown in Thai returns null and is left out */
 const FIELDS: ReadonlyArray<[string, string, (v: unknown) => string | null]> = [
-  ['kind', 'ประเภท', pick({ CATEGORY: 'หมวดสินค้า', PRODUCT: 'สินค้า', CATEGORY_PRODUCTS: 'สินค้าทั้งหมวด', CUSTOMER: 'ลูกค้า', STAFF: 'พนักงาน', TEAM: 'พนักงานในระบบ' })],
+  ['kind', 'ประเภท', pick({ CATEGORY: 'หมวดสินค้า', PRODUCT: 'สินค้า', CATEGORY_PRODUCTS: 'สินค้าทั้งหมวด', CUSTOMER: 'ลูกค้า', STAFF: 'พนักงาน', TEAM: 'พนักงานในระบบ', GENERAL: 'บุคคลทั่วไป', OWNER: 'เจ้าของ' })],
+  ['cells', 'จำนวนช่อง', (v) => (typeof v === 'number' ? String(v) : null)],
   ['listed', 'แสดงใน LINE', yesNo],
   ['order', 'ลำดับ', text],
   ['rows', 'จำนวนรายการ', text],
+  ['categories', 'จำนวนหมวด', (v) => (typeof v === 'number' ? String(v) : null)],
+  ['products', 'จำนวนสินค้า', (v) => (typeof v === 'number' ? String(v) : null)],
   ['rule', 'เรื่อง', pick(Object.fromEntries(LINE_REMINDER_RULES.map((r) => [r.key, r.label])))],
   ['template', 'ข้อความ', (v) => (typeof v === 'string' && isTemplateKey(v) ? templateLabel(v) || null : null)],
   ['amount', 'ยอด', baht],
