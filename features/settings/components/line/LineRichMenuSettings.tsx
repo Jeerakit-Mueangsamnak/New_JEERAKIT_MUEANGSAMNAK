@@ -7,7 +7,7 @@ import { useToast } from '@/components/common/Toast'
 import { useConfirm } from '@/components/common/ConfirmDialogProvider'
 import { getRichMenuStatus, publishRichMenu, unpublishRichMenu, type RichMenuInfo } from '@/app/actions/line'
 import { PILL_TONE, thaiDateTime } from '@/features/settings/components/line/line-people-model'
-import { SettingsRow, SettingsRowsCard } from '@/features/settings/components/SettingsRows'
+import { SettingsRowsCard } from '@/features/settings/components/SettingsRows'
 
 /**
  * ตั้งค่า › เมนู LINE (OWNER): the chat menus (general, customer, staff, owner), each with its picture, its buttons and whether it is published.
@@ -115,9 +115,6 @@ export function LineRichMenuSettings({ tabs }: { tabs: ReactNode }) {
             </div>
           </SettingsRowsCard>
         ))}
-        <SettingsRowsCard title="ที่ยังไม่มี" icon={LayoutGrid}>
-          <SettingsRow label="เปิด–ปิดปุ่ม จัดลำดับ และบันทึกแบบร่าง" description="ปุ่มและรูปเมนูสร้างจากไฟล์ lib/line/rich-menu.labels.json แล้วรันสคริปต์สร้างรูปใหม่ ยังไม่มีหน้าจอแก้ในแอป" />
-        </SettingsRowsCard>
       </div>
     </div>
   )

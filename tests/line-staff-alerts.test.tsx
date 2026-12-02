@@ -17,11 +17,13 @@ const m = vi.hoisted(() => ({
   save: vi.fn(),
   toast: vi.fn(),
   confirm: vi.fn(),
+  saveSection: vi.fn(),
+  other: {} as Record<string, unknown>,
 }))
 
 vi.mock('@/app/actions/line', () => ({ listLineAlertPeople: m.list, saveLineAlertPrefs: m.save }))
 vi.mock('@/lib/contexts/SystemSettingsContext', () => ({
-  useSystemSettings: () => ({ settings: { business: { businessName: 'ร้านทดสอบ' }, line: { templates: {} } } }),
+  useSystemSettings: () => ({ settings: { business: { businessName: 'ร้านทดสอบ' }, line: { templates: {}, other: m.other } }, saveSection: m.saveSection }),
 }))
 vi.mock('@/components/common/Toast', () => ({ useToast: () => ({ showToast: m.toast }) }))
 vi.mock('@/components/common/ConfirmDialogProvider', () => ({ useConfirm: () => m.confirm }))
@@ -33,7 +35,7 @@ const people = () => [
   { id: B, code: 'EMP002', name: 'สมหญิง', line_name: null, alerts: { LINE_SLIP: { enabled: true }, PAYMENT_DUE: { enabled: true, leadMinutes: 120 } } },
 ]
 
-async function show(group: 'MEMBERS' | 'STAFF') {
+async function show(group: 'MEMBERS' | 'STAFF' | 'OWNERS') {
   await act(async () => {
     render(<LineStaffAlertsPanel group={group} />)
   })
@@ -100,6 +102,23 @@ describe('การแจ้งเตือนพนักงาน: one person 
     expect(m.toast).toHaveBeenCalledWith('บันทึกไม่สำเร็จ', 'ไม่พบพนักงานคนนี้ หรือถูกระงับแล้ว กรุณารีเฟรช', 'ERROR')
     expect(sw('สินค้าใกล้หมด').checked).toBe(true)
     expect(save().disabled).toBe(false)
+  })
+
+  it('owner page: the main switch and chat commands save at once; no "jobs" row; the switches like the staff pages', async () => {
+    m.other = { ownerAlerts: { enabled: true } }
+    await show('OWNERS')
+    expect(m.list).toHaveBeenCalledWith('OWNERS')
+    expect(screen.queryByText('งานที่สั่งให้')).toBeNull()
+    expect(sw('ลูกค้าแนบสลิป')).toBeTruthy()
+    await act(async () => {
+      fireEvent.click(sw('รับแจ้งเตือนทาง LINE'))
+    })
+    expect(m.saveSection).toHaveBeenCalledWith('line', expect.objectContaining({ line: expect.objectContaining({ other: { ownerAlerts: { enabled: false } } }) }))
+    await act(async () => {
+      fireEvent.click(sw('เจ้าของพิมพ์สั่งในแชต LINE'))
+    })
+    expect(m.saveSection).toHaveBeenLastCalledWith('line', expect.objectContaining({ line: expect.objectContaining({ other: { ownerAlerts: { enabled: true }, ownerCommands: true } }) }))
+    m.other = {}
   })
 
   it('nobody linked: says so; a load error offers ลองใหม่', async () => {

@@ -81,7 +81,6 @@ export const LINE_VIEW_PART: Readonly<Record<string, LineParts>> = {
   CATALOG: 'catalog',
   REGISTER: ['register', 'other'],
   TEMPLATES: ['templates', 'templateCards'],
-  OWNER_ALERTS: 'other',
   SCHEDULE: 'other',
 }
 const LINE_PARTS: readonly LinePart[] = ['friend', 'catalog', 'register', 'templates', 'templateCards', 'other']

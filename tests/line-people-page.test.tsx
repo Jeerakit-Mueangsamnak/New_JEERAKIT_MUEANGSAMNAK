@@ -222,8 +222,9 @@ describe('เมนู LINE', () => {
     await openTab('ตั้งค่า LINE')
     expect(screen.getByText('เชื่อมต่อ LINE (stub)')).toBeTruthy()
     const settings = within(screen.getByRole('tablist', { name: 'ตั้งค่า LINE' }))
-    for (const name of ['การเชื่อมต่อ', 'การเพิ่มเพื่อน', 'การลงทะเบียน', 'รายการสินค้า', 'เมนู LINE', 'การแจ้งเตือน', 'พนักงานที่ผูก LINE', 'ประวัติ'])
+    for (const name of ['การเชื่อมต่อ', 'การเพิ่มเพื่อน', 'การลงทะเบียน', 'รายการสินค้า', 'เมนู LINE', 'การแจ้งเตือน', 'ประวัติ'])
       expect(settings.getByRole('tab', { name })).toBeTruthy()
+    expect(settings.queryByRole('tab', { name: 'พนักงานที่ผูก LINE' })).toBeNull()
     await click(settings.getByRole('tab', { name: 'การแจ้งเตือน' }))
     const notices = within(screen.getByRole('tablist', { name: 'การแจ้งเตือน' }))
     for (const name of ['ลูกค้า', 'พนักงานในระบบ', 'พนักงานนอกระบบ', 'เจ้าของ']) expect(notices.getByRole('tab', { name })).toBeTruthy()
@@ -291,6 +292,12 @@ describe('เมนู LINE', () => {
     expect(screen.queryByRole('button', { name: LINE_REMINDER_RULES[0].label })).toBeNull()
     await click(screen.getByRole('button', { name: 'สั่งงานด่วน' }))
     expect(screen.getByText('สั่งงาน (stub)')).toBeTruthy()
+    cleanup()
+    // the app users' own LINE links live here now (was ตั้งค่า › พนักงานที่ผูก LINE, owner 2026-12-02)
+    await showPage()
+    await openTeam()
+    await click(screen.getByRole('button', { name: 'ผู้ใช้ระบบ' }))
+    expect(screen.getByText('พนักงานร้าน (stub)')).toBeTruthy()
   })
 
   it('ยืนยัน & จัดการ opens on the requests; a list shows four separate statuses', async () => {

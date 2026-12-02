@@ -22,11 +22,11 @@ import { CardSaveButtons } from '@/features/settings/components/SettingsCards'
 import { SETTINGS_HELPER } from '@/features/settings/components/settings-ui'
 
 /**
- * The LINE settings draft (OWNER only): ข้อความอัตโนมัติ / เตือนลูกค้า / แจ้งเตือนเจ้าของ. Each page is saved on its own
+ * The LINE settings draft (OWNER only): ข้อความอัตโนมัติ / เตือนลูกค้า. Each page is saved on its own
  * with "บันทึกการตั้งค่า"; an unsaved change on one page survives a switch to another page or tab, because the LINE
  * menu keeps this mounted while hidden.
  */
-const CARD_VIEWS: readonly LineSettingsView[] = ['FRIEND', 'REGISTER', 'CATALOG', 'OWNER_ALERTS']
+const CARD_VIEWS: readonly LineSettingsView[] = ['FRIEND', 'REGISTER', 'CATALOG']
 
 export function LineSettingsWorkspace({
   view,

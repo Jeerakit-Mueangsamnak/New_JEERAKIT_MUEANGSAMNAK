@@ -1,20 +1,20 @@
 'use client'
 
 import { useCallback, useEffect, useState, type Dispatch, type ReactNode, type SetStateAction } from 'react'
-import { ChevronDown, ChevronRight, Package } from 'lucide-react'
-import { NumericInput } from '@/components/common/NumericInput'
+import { ArrowDown, ArrowUp, ChevronDown, ChevronRight, Package } from 'lucide-react'
 import { useToast } from '@/components/common/Toast'
-import { ActionButton } from '@/components/common/ActionButton'
+import { ActionButton, ROW_ICON_BUTTON_CLASSES } from '@/components/common/ActionButton'
 import { getLineCatalogAdmin, setLineCatalog, type LineCatalogCategory } from '@/app/actions/line'
 import type { SystemConfig } from '@/features/settings/services/settings-storage'
 import { LineChatPreview } from '@/features/settings/components/LineChatPreview'
 import { LineEditorLayout } from '@/features/settings/components/LineEditorLayout'
-import { SETTINGS_ROW_NUMBER, SettingsRow, SettingsRowsCard, SettingsSwitch } from '@/features/settings/components/SettingsRows'
+import { SettingsRow, SettingsRowsCard, SettingsSwitch } from '@/features/settings/components/SettingsRows'
 
 /**
  * ตั้งค่า › รายการสินค้า (OWNER): what a person who added the OA may see in the product list in LINE. Nothing is shown until
  * it is ticked here; a product the shop switched off never shows. Ticks are saved at once (the data lives in the product
  * rows, not in the settings draft); the price switch is a setting and goes with the page's บันทึก.
+ * The categories are listed in their LINE order and moved with ▲ ▼ (owner 2026-12-02: positions tidy), numbered 1, 2, 3 …
  */
 const baht = (n: number | null) => (n === null ? '-' : n.toLocaleString('th-TH', { maximumFractionDigits: 2 }))
 
@@ -66,8 +66,32 @@ export function LineCatalogSettings({
     }
   }
 
-  const shown = (categories ?? []).filter((c) => c.line_listed && c.active && c.products.some((p) => p.line_listed && p.active))
-  const sorted = [...shown].sort((a, b) => a.line_order - b.line_order || a.name.localeCompare(b.name, 'th'))
+  // the order LINE uses (line_order, then the name)
+  const ordered = [...(categories ?? [])].sort((a, b) => a.line_order - b.line_order || a.name.localeCompare(b.name, 'th'))
+  const sorted = ordered.filter((c) => c.line_listed && c.active && c.products.some((p) => p.line_listed && p.active))
+
+  /** ▲ ▼: swaps two categories and saves 1, 2, 3 … for every category whose number changes. */
+  const move = async (index: number, step: -1 | 1) => {
+    const next = [...ordered]
+    const to = index + step
+    if (to < 0 || to >= next.length) return
+    ;[next[index], next[to]] = [next[to], next[index]]
+    setBusy(true)
+    try {
+      for (let i = 0; i < next.length; i++) {
+        const c = next[i]
+        if (c.line_order === i + 1) continue
+        const r = await setLineCatalog('CATEGORY', c.id, c.line_listed, i + 1)
+        if (!r.success) {
+          showToast('บันทึกไม่สำเร็จ', r.error, 'ERROR')
+          return void (await load())
+        }
+      }
+      setCategories(next.map((c, i) => ({ ...c, line_order: i + 1 })))
+    } finally {
+      setBusy(false)
+    }
+  }
 
   return (
     <LineEditorLayout
@@ -91,12 +115,11 @@ export function LineCatalogSettings({
             onChange={(on) => setConfig((c) => ({ ...c, line: { ...c.line, catalog: on ? { showPrice: true } : {} } }))}
           />
         </SettingsRow>
-        <SettingsRow label="สินค้าที่ปิดใช้งานในระบบ" description="ไม่แสดงใน LINE เสมอ แม้ติ๊กไว้" />
       </SettingsRowsCard>
 
       {error && <p className="rounded-lg px-3 py-2 bg-amber-50 dark:bg-amber-950/40 text-[11px] text-amber-800 dark:text-amber-200">{error}</p>}
       <SettingsRowsCard title="หมวดหมู่และสินค้าที่แสดง" icon={Package}>
-        {(categories ?? []).map((c) => {
+        {ordered.map((c, index) => {
           const ticked = c.products.filter((p) => p.line_listed).length
           const open = openId === c.id
           return (
@@ -111,22 +134,25 @@ export function LineCatalogSettings({
                 }
                 description={`เลือกแล้ว ${ticked} จาก ${c.products.length} รายการ`}
               >
-                <label className="flex items-center gap-1 text-[11px] text-slate-700 dark:text-slate-300">
-                  ลำดับ
-                  <NumericInput
-                    aria-label={`ลำดับของหมวด ${c.name}`}
-                    value={c.line_order}
-                    min={0}
-                    max={9999}
-                    allowDecimals={false}
-                    defaultValueOnBlur={0}
-                    disabled={busy}
-                    onChange={(v) => {
-                      if (v !== '' && v !== c.line_order) void tick('CATEGORY', c.id, c.line_listed, v)
-                    }}
-                    className={SETTINGS_ROW_NUMBER}
-                  />
-                </label>
+                <span className="w-5 text-center tabular-nums text-[11px] font-semibold text-slate-700 dark:text-slate-300">{index + 1}</span>
+                <button
+                  type="button"
+                  aria-label={`เลื่อนหมวด ${c.name} ขึ้น`}
+                  disabled={busy || index === 0}
+                  onClick={() => void move(index, -1)}
+                  className={`${ROW_ICON_BUTTON_CLASSES} text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700`}
+                >
+                  <ArrowUp className="w-3.5 h-3.5" />
+                </button>
+                <button
+                  type="button"
+                  aria-label={`เลื่อนหมวด ${c.name} ลง`}
+                  disabled={busy || index === ordered.length - 1}
+                  onClick={() => void move(index, 1)}
+                  className={`${ROW_ICON_BUTTON_CLASSES} text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700`}
+                >
+                  <ArrowDown className="w-3.5 h-3.5" />
+                </button>
                 <SettingsSwitch label={`แสดงหมวด ${c.name}`} checked={c.line_listed} disabled={busy} onChange={(on) => void tick('CATEGORY', c.id, on)} />
               </SettingsRow>
               {open && (

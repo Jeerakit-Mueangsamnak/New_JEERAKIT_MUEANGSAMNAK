@@ -46,6 +46,7 @@ import {
   thaiDateTime,
   type Pill,
 } from '@/features/settings/components/line/line-people-model'
+import { lineAuditAction } from '@/features/settings/components/line/line-audit-format'
 
 type Mode = 'view' | 'needinfo' | 'approve' | 'reject' | 'byshop' | 'message' | 'suspend' | 'restore'
 interface CustomerLite {
@@ -61,17 +62,6 @@ interface DeliveryLite {
 }
 
 const PILL = 'inline-flex items-center h-5 px-2 rounded-full text-[10px] font-bold whitespace-nowrap'
-const AUDIT_LABEL: Record<string, string> = {
-  LINE_REGISTER: 'ส่งคำขอลงทะเบียน',
-  LINE_REGISTER_APPROVE: 'อนุมัติ',
-  LINE_REGISTER_NEED_INFO: 'ขอข้อมูลเพิ่ม',
-  LINE_CONTACT_REJECT: 'ปฏิเสธ',
-  LINE_LINK: 'ผูกบัญชี',
-  LINE_UNLINK: 'ยกเลิกการผูก',
-  LINE_SHOP_MESSAGE: 'ร้านส่งข้อความ',
-  LINE_CODE_REVOKE: 'ยกเลิกรหัส',
-  CUSTOMER_CREATE: 'สร้างลูกค้า',
-}
 const DELIVERY_STATUS: Record<string, string> = { PENDING: 'รอส่ง', SENDING: 'กำลังส่ง', SENT: 'ส่งแล้ว', FAILED: 'ส่งไม่สำเร็จ', DEAD: 'ส่งไม่สำเร็จ', CANCELLED: 'ยกเลิก' }
 const EMPTY_ADDRESS: Record<LineRegisterField, string> = { province: '', district: '', subdistrict: '', address: '', postcode: '' }
 const newKey = () => `m-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`
@@ -353,7 +343,7 @@ export function LineContactDetail({ person: p, isOwner, onClose, onChanged }: { 
                   <ul className="space-y-0.5">
                     {history.map((h) => (
                       <li key={h.id} className="flex justify-between gap-2 text-slate-800 dark:text-slate-200">
-                        <span>{AUDIT_LABEL[h.action] ?? h.action}{h.result === 'FAILED' ? ' (ไม่สำเร็จ)' : ''} · {h.actor}</span>
+                        <span>{lineAuditAction(h.action)}{h.result === 'FAILED' ? ' (ไม่สำเร็จ)' : ''} · {h.actor}</span>
                         <span className="tabular-nums">{thaiDateTime(h.created_at)}</span>
                       </li>
                     ))}

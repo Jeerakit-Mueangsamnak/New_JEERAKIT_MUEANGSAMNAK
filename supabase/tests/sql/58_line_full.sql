@@ -77,8 +77,8 @@ SELECT public._notify('LF-N1', 'APPOINTMENT_DUE', 'INFO', t.u('cashier'), NULL, 
 SELECT public._notify('LF-N2', 'LOW_STOCK', 'INFO', t.u('cashier'), NULL, 'PRODUCT', gen_random_uuid(), 'สต็อก', 'ต่ำ');
 SELECT public._notify('LF-N3', 'LINE_LINKED', 'INFO', t.u('cashier'), NULL, 'LINE_CONTACT', gen_random_uuid(), 'ผูก', 'แล้ว');
 SELECT t.set('lf_claim', (SELECT array_agg(notification_id ORDER BY notification_id)::text FROM public.line_notifications_claim(50)));
-SELECT t.check('LF-NOTICE', 'only notice types someone may get on LINE are handed over (20261202120000)',
-    t.v('lf_claim')::uuid[] = (SELECT array_agg(id ORDER BY id) FROM public.notifications WHERE event_key IN ('LF-N1', 'LF-N2')), t.v('lf_claim'));
+SELECT t.check('LF-NOTICE', 'only notice types someone may get on LINE are handed over (due dates go by the timed round, 20261202140000)',
+    t.v('lf_claim')::uuid[] = (SELECT array_agg(id ORDER BY id) FROM public.notifications WHERE event_key = 'LF-N2'), t.v('lf_claim'));
 SELECT t.check('LF-NOTICE', 'every claimed notice is marked, so nothing is claimed twice',
     NOT EXISTS (SELECT 1 FROM public.line_notifications_claim(50))
     AND (SELECT line_fanout_at IS NOT NULL FROM public.notifications WHERE event_key = 'LF-N3'));

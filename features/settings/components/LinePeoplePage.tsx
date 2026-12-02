@@ -22,6 +22,7 @@ import {
   ReceiptText,
   Settings2,
   UserCheck,
+  UserCog,
   UserPlus,
   Users,
   UserX,
@@ -98,7 +99,7 @@ const MEMBER_GROUPS: ReadonlyArray<{ value: MemberGroup; label: string }> = [
 
 /** The buttons on the right of สมาชิก: shown for the group picked; each opens its list in a window. Customer reminders
  *  are the topic buttons under แจ้งเตือนลูกค้า (LINE_REMINDER_RULES), sent to the customer picked in the table. */
-type SendAction = 'SLIPS' | 'TASKS' | 'STAFF_LIST'
+type SendAction = 'SLIPS' | 'TASKS' | 'STAFF_LIST' | 'MEMBERS_LINK'
 const SEND_GROUPS: ReadonlyArray<{ group: MemberGroup; actions: ReadonlyArray<{ id: SendAction; label: string; icon: ReactNode; variant: 'share' | 'info'; ownerOnly?: boolean }> }> = [
   {
     group: 'CUSTOMERS',
@@ -112,6 +113,8 @@ const SEND_GROUPS: ReadonlyArray<{ group: MemberGroup; actions: ReadonlyArray<{ 
       { id: 'TASKS', label: 'สั่งงานด่วน', icon: icon(ClipboardList), variant: 'share' },
       // the shop's staff (no app account, owner 2026-11-29): EMP codes and their LINE links
       { id: 'STAFF_LIST', label: 'รายชื่อพนักงาน', icon: icon(Users), variant: 'info', ownerOnly: true },
+      // the app users and their own LINE (was ตั้งค่า LINE › พนักงานที่ผูก LINE, owner 2026-12-02: one place)
+      { id: 'MEMBERS_LINK', label: 'ผู้ใช้ระบบ', icon: icon(UserCog), variant: 'info', ownerOnly: true },
     ],
   },
 ]
@@ -120,7 +123,7 @@ const SEND_ACTIONS = SEND_GROUPS.flatMap((g) => g.actions)
 /** แก้ไขข้อความ (owner 2026-11-30): the dropdown after ตั้งค่า LINE, the groups open their sections at the side. */
 
 /** ตั้งค่า LINE: the second row of tabs; การแจ้งเตือน and ประวัติ have a small choice of their own after it. */
-type SettingsPage = 'CONNECTION' | 'FRIEND' | 'REGISTER' | 'CATALOG' | 'MENU' | 'NOTICES' | 'STAFF' | 'HISTORY'
+type SettingsPage = 'CONNECTION' | 'FRIEND' | 'REGISTER' | 'CATALOG' | 'MENU' | 'NOTICES' | 'HISTORY'
 type NoticePage = 'SCHEDULE' | 'MEMBER_ALERTS' | 'STAFF_ALERTS' | 'OWNER_ALERTS'
 type HistoryPage = 'HISTORY' | 'AUDIT' | 'CODES'
 const SETTINGS_PAGES: ReadonlyArray<{ id: SettingsPage; label: string }> = [
@@ -130,7 +133,6 @@ const SETTINGS_PAGES: ReadonlyArray<{ id: SettingsPage; label: string }> = [
   { id: 'CATALOG', label: 'รายการสินค้า' },
   { id: 'MENU', label: 'เมนู LINE' },
   { id: 'NOTICES', label: 'การแจ้งเตือน' },
-  { id: 'STAFF', label: 'พนักงานที่ผูก LINE' },
   { id: 'HISTORY', label: 'ประวัติ' },
 ]
 const NOTICE_PAGES: ReadonlyArray<{ id: NoticePage; label: string }> = [
@@ -157,6 +159,7 @@ function placeOf(view: string): Place {
   if ((CONFIRM_VIEWS as readonly string[]).includes(view)) return { tab: 'MANAGE', confirm: view as ConfirmView }
   if (view === 'CUSTOMERS' || view === 'LINKED' || view === 'OVERVIEW') return { tab: 'PEOPLE' }
   if (view === 'SLIPS' || view === 'TASKS' || view === 'STAFF_LIST') return { tab: 'PEOPLE', send: view }
+  if (view === 'STAFF' || view === 'MEMBERS_LINK') return { tab: 'PEOPLE', send: 'MEMBERS_LINK' }
   if (view === 'MANUAL') return { tab: 'PEOPLE' }
   if (view === 'MSG_STAFF') return { tab: 'MESSAGES', pick: 'STAFF' }
   if (view === 'MSG_OWNER') return { tab: 'MESSAGES', pick: 'OWNER' }
@@ -217,7 +220,7 @@ export function LinePeoplePage() {
         : null
       : tab === 'SETTINGS'
         ? settingsPage === 'NOTICES'
-          ? noticePage === 'SCHEDULE' || noticePage === 'OWNER_ALERTS'
+          ? noticePage === 'SCHEDULE'
             ? noticePage
             : null
           : DRAFT_SETTINGS.has(settingsPage)
@@ -485,9 +488,9 @@ export function LinePeoplePage() {
 
           {tab === 'SETTINGS' && settingsPage === 'CONNECTION' && <LineConnectionPanel />}
           {tab === 'SETTINGS' && settingsPage === 'MENU' && <LineRichMenuSettings tabs={null} />}
-          {tab === 'SETTINGS' && settingsPage === 'STAFF' && <LineMembersPanel tabs={null} />}
           {tab === 'SETTINGS' && settingsPage === 'NOTICES' && noticePage === 'MEMBER_ALERTS' && <LineStaffAlertsPanel key="MEMBERS" group="MEMBERS" />}
           {tab === 'SETTINGS' && settingsPage === 'NOTICES' && noticePage === 'STAFF_ALERTS' && <LineStaffAlertsPanel key="STAFF" group="STAFF" />}
+          {tab === 'SETTINGS' && settingsPage === 'NOTICES' && noticePage === 'OWNER_ALERTS' && <LineStaffAlertsPanel key="OWNERS" group="OWNERS" />}
           {tab === 'SETTINGS' && settingsPage === 'HISTORY' && historyPage === 'HISTORY' && <LineDeliveryLogPanel tabs={null} />}
           {tab === 'SETTINGS' && settingsPage === 'HISTORY' && historyPage === 'AUDIT' && <LineAuditPanel tabs={null} />}
           {tab === 'SETTINGS' && settingsPage === 'HISTORY' && historyPage === 'CODES' && <LineCodesPanel tabs={null} />}
@@ -515,6 +518,7 @@ export function LinePeoplePage() {
           {send?.id === 'SLIPS' && <LineSlipsPanel tabs={null} />}
           {send?.id === 'TASKS' && <LineTasksPanel tabs={null} />}
           {send?.id === 'STAFF_LIST' && <ShopStaffPanel tabs={null} />}
+          {send?.id === 'MEMBERS_LINK' && <LineMembersPanel tabs={null} />}
         </AppModalBody>
       </AppModal>
 

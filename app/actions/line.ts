@@ -9,7 +9,7 @@ import { processOutbox } from '@/lib/line/outbox'
 import { lineOaAddFriendUrl, lineOaMessageUrl } from '@/lib/line/oa-link'
 import { createLineProvider, lineDeliveryMode } from '@/lib/line/provider'
 import { formatThaiDate, reminderMessages, type CronShop, type ReminderRow } from '@/lib/line/cron'
-import { validLineAlertPrefs, type LineAlertGroup, type LineAlertPrefs, type LineInviteKind } from '@/lib/line/config'
+import { LINE_ALERT_GROUPS, validLineAlertPrefs, type LineAlertGroup, type LineAlertPrefs, type LineInviteKind } from '@/lib/line/config'
 import { billDesignMessage, cardMessage, type FlexButton } from '@/lib/line/flex'
 import { isLineCardColor, LINE_CARD_COLORS, LINE_CARD_LIMITS } from '@/lib/line/bill-card-design'
 import { SHOP_LINE_CARDS_COLUMN, SHOP_LINE_ID_COLUMN, SHOP_LINE_TEMPLATES_COLUMN } from '@/lib/line/policy'
@@ -388,15 +388,15 @@ export interface LineAlertPerson {
   alerts: LineAlertPrefs
 }
 
-/** The linked people of one group (OWNER): MEMBERS = app members with their own LINE, STAFF = the staff list. */
+/** The linked people of one group (OWNER): MEMBERS = app members with their own LINE, STAFF = the staff list, OWNERS = the owner. */
 export async function listLineAlertPeople(group: LineAlertGroup) {
-  if (group !== 'MEMBERS' && group !== 'STAFF') return bad('คำขอไม่สมบูรณ์ กรุณาลองใหม่')
+  if (!LINE_ALERT_GROUPS.includes(group)) return bad('คำขอไม่สมบูรณ์ กรุณาลองใหม่')
   return callRpc<LineAlertPerson[]>('line_alert_people', { p_group: group })
 }
 
 /** Saves one person's switches (OWNER); the database checks the keys and ranges again. */
 export async function saveLineAlertPrefs(group: LineAlertGroup, personId: string, alerts: LineAlertPrefs) {
-  if ((group !== 'MEMBERS' && group !== 'STAFF') || !UUID.test(personId || '')) return bad('ไม่พบพนักงานคนนี้')
+  if (!LINE_ALERT_GROUPS.includes(group) || !UUID.test(personId || '')) return bad('ไม่พบพนักงานคนนี้')
   if (!validLineAlertPrefs(alerts)) return bad('การตั้งค่าแจ้งเตือนไม่ถูกต้อง กรุณาลองใหม่')
   return callRpc<LineAlertPrefs>('line_alert_prefs_save', { p_group: group, p_id: personId, p_alerts: alerts })
 }
@@ -914,6 +914,8 @@ export interface LineAuditRow {
   reason: string | null
   actor: string
   detail: string
+  /** the saved details (shown in Thai on ประวัติ › การตรวจสอบ, migration 20261202140000) */
+  data?: Record<string, unknown> | null
 }
 
 /** ประวัติการตรวจสอบ (owner): the LINE audit trail, newest first; one person's history when `entityId` is given. */

@@ -6,8 +6,9 @@ import { type LineTemplateKey } from './templates'
  * The database checks the same keys and ranges (_line_policy_check, migration 20261022090000).
  */
 
-/** The two staff pages of การแจ้งเตือน (owner 2026-12-02): app members with their own LINE / the staff list (EMP…). */
-export type LineAlertGroup = 'MEMBERS' | 'STAFF'
+/** The per-person pages of การแจ้งเตือน (owner 2026-12-02): app members with their own LINE / the staff list (EMP…) / the owner. */
+export type LineAlertGroup = 'MEMBERS' | 'STAFF' | 'OWNERS'
+export const LINE_ALERT_GROUPS: readonly LineAlertGroup[] = ['MEMBERS', 'STAFF', 'OWNERS']
 
 /** In-app notices (notifications.event_type) a staff member may also get on LINE (migration 20261202120000). */
 export type LineAlertEventKey =
@@ -58,22 +59,6 @@ export const LINE_ALERT_SECTIONS: ReadonlyArray<{ title: string; items: Readonly
   },
 ]
 export const LINE_ALERT_KEYS: readonly LineAlertKey[] = LINE_ALERT_SECTIONS.flatMap((s) => s.items.map((i) => i.key))
-
-/** What reaches the owner's LINE: the in-app notices of 20261202120000 while แจ้งเตือนเจ้าของ is on; slip and return request have their own message (always). */
-export const LINE_OWNER_ALERTS: ReadonlyArray<{ label: string; always?: true }> = [
-  { label: 'นัดหมายใกล้ถึง' },
-  { label: 'กำหนดส่งสินค้า' },
-  { label: 'ใกล้ครบกำหนดคืน' },
-  { label: 'เลยกำหนดคืน' },
-  { label: 'ใกล้ครบกำหนดชำระ' },
-  { label: 'สินค้าใกล้หมด' },
-  { label: 'พนักงานอัปเดตงาน' },
-  { label: 'พนักงานยังไม่รับงาน' },
-  { label: 'ลูกค้ากดชำระเงิน' },
-  { label: 'ลูกค้าลงทะเบียนใหม่' },
-  { label: 'ลูกค้าแนบสลิป', always: true },
-  { label: 'ลูกค้าขอนัดส่งคืนสินค้า', always: true },
-]
 
 /** Who receives a text (Settings › LINE › ข้อความ shows it and the chat preview): customers, staff, the owner only (owner 2026-11-29). */
 export type LineTemplateAudience = 'พนักงาน' | 'ลูกค้า' | 'เจ้าของ'
@@ -290,8 +275,6 @@ export const LINE_NUMBER_OPTIONS = {
   linkLockMinutes: { label: 'ล็อกเมื่อผิดเกิน (นาที)', min: 5, max: 1440, default: 15 },
   linkGlobalMaxFailures: { label: 'ผิดรวมทั้งร้านก่อนล็อก (ครั้ง)', min: 10, max: 200, default: 30 },
 } as const
-
-export const LINE_ABUSE_NUMBER_KEYS = ['interactionMaxPerMinute', 'interactionDuplicateSeconds', 'inquiryMaxPerWindow', 'inquiryWindowMinutes', 'registerCooldownMinutes', 'ownerNoticeCooldownMinutes', 'abuseStrikeLimit', 'abuseWindowMinutes', 'abuseSuspendMinutes'] as const
 
 export type LineNumberOptionKey = keyof typeof LINE_NUMBER_OPTIONS
 

@@ -142,11 +142,11 @@ export function LineDeliveryLogPanel({ tabs }: { tabs?: ReactNode }) {
                     {new Date(d.sent_at ?? d.created_at).toLocaleString('th-TH', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}
                   </td>
                   <td className={`${TD} font-semibold text-slate-800 dark:text-slate-200`}>{d.contact?.typed_name || d.contact?.display_name || '-'}</td>
-                  <td className={TD}>{TEMPLATE_LABEL[d.template_key] ?? d.template_key}</td>
+                  <td className={TD}>{TEMPLATE_LABEL[d.template_key] ?? 'ข้อความอื่น'}</td>
                   <td className={TD}>
                     <span className={`inline-flex items-center h-6 px-2 rounded-lg text-[11px] font-bold ${st.tone}`}>{st.label}</span>
                   </td>
-                  <td className={`${TD} text-slate-600 dark:text-slate-400`}>{d.last_error_code ? (ERROR_TEXT[d.last_error_code] ?? d.last_error_code) : '-'}</td>
+                  <td className={`${TD} text-slate-600 dark:text-slate-400`}>{d.last_error_code ? (ERROR_TEXT[d.last_error_code] ?? 'ส่งไม่สำเร็จ') : '-'}</td>
                   <td className={`${TD} text-right`}>
                     {['DEAD', 'FAILED', 'CANCELLED'].includes(d.status) && (
                       <ActionButton variant="share" icon={<RotateCcw />} disabled={busy === d.id} onClick={() => void retry(d)}>

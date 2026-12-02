@@ -28,7 +28,7 @@ import { SETTINGS_HELPER } from '@/features/settings/components/settings-ui'
 import { useLeaveGuard } from '@/features/settings/hooks/useLeaveGuard'
 
 /**
- * การแจ้งเตือน › พนักงานในระบบ / พนักงานนอกระบบ (owner 2026-12-02, migration 20261202120000): pick one linked person,
+ * การแจ้งเตือน › พนักงานในระบบ / พนักงานนอกระบบ / เจ้าของ (owner 2026-12-02, migrations 20261202120000 + 20261202140000): pick one linked person,
  * switch each LINE notice on or off for that person (due dates with their own lead time / repeat), เปิดทั้งหมด /
  * ปิดทั้งหมด, คัดลอกจากคนอื่น, then บันทึก. A person nobody set up gets nothing (only the jobs sent to them).
  */
@@ -66,7 +66,8 @@ function samePrefs(a: LineAlertPrefs, b: LineAlertPrefs): boolean {
 export function LineStaffAlertsPanel({ group }: { group: LineAlertGroup }) {
   const { showToast } = useToast()
   const confirm = useConfirm()
-  const { settings } = useSystemSettings()
+  const { settings, saveSection } = useSystemSettings()
+  const [switchSaving, setSwitchSaving] = useState(false)
   const [people, setPeople] = useState<LineAlertPerson[] | null>(null)
   const [loadError, setLoadError] = useState<string | null>(null)
   const [personId, setPersonId] = useState('')
@@ -138,6 +139,36 @@ export function LineStaffAlertsPanel({ group }: { group: LineAlertGroup }) {
     }
   }
 
+  /** แจ้งเตือนเจ้าของ: the main switch and the chat commands are shop settings, saved at once (like the switches on สมาชิก). */
+  const ownerOn = (settings.line.other.ownerAlerts as { enabled?: boolean } | undefined)?.enabled !== false
+  const setOther = async (key: 'ownerAlerts' | 'ownerCommands', value: unknown, label: string) => {
+    setSwitchSaving(true)
+    try {
+      await saveSection('line', { ...settings, line: { ...settings.line, other: { ...settings.line.other, [key]: value } } })
+      showToast('บันทึกแล้ว', label, 'SUCCESS')
+    } catch (err: unknown) {
+      showToast('บันทึกไม่สำเร็จ', err instanceof Error ? err.message : 'เกิดข้อผิดพลาด', 'ERROR')
+    } finally {
+      setSwitchSaving(false)
+    }
+  }
+  const ownerCard =
+    group === 'OWNERS' ? (
+      <SettingsRowsCard title="แจ้งเตือนเจ้าของทาง LINE" icon={BellRing}>
+        <SettingsRow label="รับแจ้งเตือนทาง LINE">
+          <SettingsSwitch label="รับแจ้งเตือนทาง LINE" checked={ownerOn} disabled={switchSaving} onChange={(on) => void setOther('ownerAlerts', { enabled: on }, 'รับแจ้งเตือนทาง LINE')} />
+        </SettingsRow>
+        <SettingsRow label="เจ้าของพิมพ์สั่งในแชต LINE">
+          <SettingsSwitch
+            label="เจ้าของพิมพ์สั่งในแชต LINE"
+            checked={settings.line.other.ownerCommands === true}
+            disabled={switchSaving}
+            onChange={(on) => void setOther('ownerCommands', on, 'เจ้าของพิมพ์สั่งในแชต LINE')}
+          />
+        </SettingsRow>
+      </SettingsRowsCard>
+    ) : null
+
   const options = useMemo(
     () => (people ?? []).map((p) => ({ value: p.id, label: p.name, sublabel: [p.code, p.line_name ? `LINE ${p.line_name}` : ''].filter(Boolean).join(' · ') })),
     [people],
@@ -161,7 +192,7 @@ export function LineStaffAlertsPanel({ group }: { group: LineAlertGroup }) {
     if (!person)
       return (
         <div className="py-10 text-center text-xs text-slate-500 dark:text-slate-400">
-          {group === 'MEMBERS' ? 'ยังไม่มีพนักงานในระบบที่ผูก LINE' : 'ยังไม่มีพนักงานนอกระบบที่ผูก LINE'}
+          {group === 'MEMBERS' ? 'ยังไม่มีพนักงานในระบบที่ผูก LINE' : group === 'STAFF' ? 'ยังไม่มีพนักงานนอกระบบที่ผูก LINE' : 'ยังไม่มีเจ้าของที่ผูก LINE'}
         </div>
       )
     return (
@@ -170,7 +201,7 @@ export function LineStaffAlertsPanel({ group }: { group: LineAlertGroup }) {
           <SettingsRowsCard
             key={section.title}
             title={section.title}
-            icon={i === 0 ? BellRing : undefined}
+            icon={i === 0 && group !== 'OWNERS' ? BellRing : undefined}
             footer={
               i === LINE_ALERT_SECTIONS.length - 1 ? (
                 <CardSaveButtons label="บันทึกการแจ้งเตือน" dirty={dirty} saving={saving} onSave={() => void save()} onCancel={() => setDraft({ ...person.alerts })} />
@@ -264,6 +295,7 @@ export function LineStaffAlertsPanel({ group }: { group: LineAlertGroup }) {
           />
         }
       >
+        {ownerCard}
         {body}
       </LineEditorLayout>
     </div>

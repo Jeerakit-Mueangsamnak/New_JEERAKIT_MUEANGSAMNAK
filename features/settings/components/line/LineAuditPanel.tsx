@@ -7,21 +7,10 @@ import { listLineAudit, type LineAuditRow } from '@/app/actions/line'
 import { useAutoRefresh } from '@/features/settings/hooks/useAutoRefresh'
 import { useAutoFitPageSize } from '@/lib/hooks/useAutoFitPageSize'
 import { thaiDateTime } from '@/features/settings/components/line/line-people-model'
+import { lineAuditAction, lineAuditDetail } from '@/features/settings/components/line/line-audit-format'
 
 /** ประวัติการตรวจสอบ (OWNER): who did what in LINE, newest first; no ย้อนกลับ / ถัดไป, 50 more are read as it scrolls down. */
 const PAGE = 50
-const ACTION: Record<string, string> = {
-  LINE_REGISTER: 'ส่งคำขอลงทะเบียน',
-  LINE_REGISTER_APPROVE: 'อนุมัติลงทะเบียน',
-  LINE_REGISTER_NEED_INFO: 'ขอข้อมูลเพิ่ม',
-  LINE_CONTACT_REJECT: 'ปฏิเสธ',
-  LINE_LINK: 'ผูกบัญชี',
-  LINE_UNLINK: 'ยกเลิกการผูก',
-  LINE_CONTACT_UNLINK: 'ยกเลิกการผูก',
-  LINE_SHOP_MESSAGE: 'ร้านส่งข้อความ',
-  LINE_CODE_REVOKE: 'ยกเลิกรหัสเชิญ',
-  CUSTOMER_CREATE: 'สร้างลูกค้า',
-}
 
 export function LineAuditPanel({ tabs }: { tabs: ReactNode }) {
   const [rows, setRows] = useState<LineAuditRow[]>([])
@@ -72,9 +61,9 @@ export function LineAuditPanel({ tabs }: { tabs: ReactNode }) {
               <tr key={a.id}>
                 <td className="px-3 py-2 whitespace-nowrap tabular-nums text-slate-700 dark:text-slate-300">{thaiDateTime(a.created_at)}</td>
                 <td className="px-2 py-2 text-slate-900 dark:text-slate-100">{a.actor}</td>
-                <td className="px-2 py-2 font-semibold text-slate-900 dark:text-slate-100">{ACTION[a.action] ?? a.action}</td>
+                <td className="px-2 py-2 font-semibold text-slate-900 dark:text-slate-100">{lineAuditAction(a.action)}</td>
                 <td className="px-2 py-2 text-slate-800 dark:text-slate-200">{a.result === 'SUCCESS' ? 'สำเร็จ' : 'ไม่สำเร็จ'}</td>
-                <td className="px-3 py-2 text-slate-700 dark:text-slate-300 break-all">{a.reason || a.detail || '-'}</td>
+                <td className="px-3 py-2 text-slate-700 dark:text-slate-300 break-words">{lineAuditDetail(a.data, a.reason)}</td>
               </tr>
             ))}
           </tbody>

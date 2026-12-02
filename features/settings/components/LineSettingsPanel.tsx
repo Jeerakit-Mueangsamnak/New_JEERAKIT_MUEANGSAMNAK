@@ -7,7 +7,7 @@ import {
 } from '@/features/settings/components/settings-ui'
 import { StatusPill } from '@/features/settings/components/StatusPill'
 import { useEffect, useRef, useState, type Dispatch, type ReactNode, type SetStateAction } from 'react'
-import { AlignLeft, BellRing, ClipboardCheck, Copy, KeyRound, LayoutTemplate, Link2, RotateCcw, Trash2, UserPlus } from 'lucide-react'
+import { AlignLeft, ClipboardCheck, Copy, KeyRound, LayoutTemplate, Link2, RotateCcw, Trash2, UserPlus } from 'lucide-react'
 import { useToast } from '@/components/common/Toast'
 import { useConfirm } from '@/components/common/ConfirmDialogProvider'
 import { clearLineSecrets, getLineSecretStatus, saveLineSecrets, type LineSecretStatus } from '@/app/actions/system-secrets'
@@ -25,14 +25,11 @@ import {
 } from '@/lib/line/templates'
 import {
   LINE_EDITABLE_TEMPLATES,
-  LINE_OWNER_ALERTS,
-  LINE_NUMBER_OPTIONS, LINE_ABUSE_NUMBER_KEYS,
   LINE_REGISTER_FIELDS,
   LINE_REGISTER_FIELD_LABELS,
   type LineTemplateCategory,
   type LineTemplateSection,
 } from '@/lib/line/config'
-import { NumericInput } from '@/components/common/NumericInput'
 import type { SystemConfig } from '@/features/settings/services/settings-storage'
 import { ActionButton, COMMAND_BUTTON_SIZE_CLASSES } from '@/components/common/ActionButton'
 import { LineChatPreview, type LineChatBubble } from '@/features/settings/components/LineChatPreview'
@@ -40,25 +37,24 @@ import { LineSchedulePanel } from '@/features/settings/components/LineSchedulePa
 import { LineCatalogSettings } from '@/features/settings/components/line/LineCatalogSettings'
 import { LineFormsRow } from '@/features/settings/components/LineFormsCard'
 import { LineBlockTitle, LineEditorLayout, LineTemplateCard } from '@/features/settings/components/LineEditorLayout'
-import { SETTINGS_ROW_INPUT, SETTINGS_ROW_NUMBER, SettingsRow, SettingsRowsCard, SettingsSwitch } from '@/features/settings/components/SettingsRows'
+import { SETTINGS_ROW_INPUT, SettingsRow, SettingsRowsCard, SettingsSwitch } from '@/features/settings/components/SettingsRows'
 
 /**
  * LINE settings pages of the LINE menu (owner 2026-11-17: 4 groups, no page scroll):
  * - LineConnectionPanel (ตั้งค่า › เชื่อมต่อ LINE): Channel Secret / Access Token saved straight to Vault by its own
  *   buttons, never shown back; the Webhook URL; the ฟอร์มใน LINE link.
  * - LineSettingsPanel: the policies.line pages held by LineSettingsWorkspace's draft, saved one page at a time:
- *   ข้อความอัตโนมัติ (TEMPLATES, under ข้อความ), เตือนลูกค้า (SCHEDULE), แจ้งเตือนเจ้าของ (OWNER_ALERTS).
+ *   ข้อความอัตโนมัติ (TEMPLATES, under ข้อความ), เตือนลูกค้า (SCHEDULE).
  * Every list on these screens comes from lib/line/config.ts.
  */
 
 export { LINE_EDITABLE_TEMPLATES } from '@/lib/line/config'
 
 /** The LINE pages that edit the settings draft (each saved on its own). */
-export type LineSettingsView = 'TEMPLATES' | 'SCHEDULE' | 'FRIEND' | 'REGISTER' | 'CATALOG' | 'OWNER_ALERTS'
+export type LineSettingsView = 'TEMPLATES' | 'SCHEDULE' | 'FRIEND' | 'REGISTER' | 'CATALOG'
 export const LINE_SETTINGS_VIEWS: ReadonlyArray<{ id: LineSettingsView; label: string }> = [
   { id: 'TEMPLATES', label: 'แก้ไขข้อความ' },
   { id: 'SCHEDULE', label: 'แจ้งเตือนลูกค้า' },
-  { id: 'OWNER_ALERTS', label: 'แจ้งเตือนเจ้าของ' },
   { id: 'FRIEND', label: 'การเพิ่มเพื่อน' },
   { id: 'REGISTER', label: 'การลงทะเบียน' },
   { id: 'CATALOG', label: 'รายการสินค้า' },
@@ -311,7 +307,7 @@ interface LineSettingsPanelProps {
   config: SystemConfig
   setConfig: Dispatch<SetStateAction<SystemConfig>>
   view: LineSettingsView
-  /** The pages made of one card (การเพิ่มเพื่อน, การลงทะเบียน, แจ้งเตือนเจ้าของ): the page save buttons, in the last row of the card */
+  /** The pages made of one card (การเพิ่มเพื่อน, การลงทะเบียน, รายการสินค้า): the page save buttons, in the last row of the card */
   footer?: ReactNode
   /** แก้ไขข้อความ: which of the four groups of texts is open (all of them when left out) */
   templateCategory?: LineTemplateCategory
@@ -398,10 +394,6 @@ export function LineSettingsPanel({ config, setConfig, view, footer, templateCat
           <SettingsRow label="แจ้งเจ้าของเมื่อมีเพื่อนใหม่">
             <SettingsSwitch label="แจ้งเจ้าของเมื่อมีเพื่อนใหม่" checked={line.friend.notifyOwner === true} onChange={(on) => setLine({ friend: { ...line.friend, notifyOwner: on } })} />
           </SettingsRow>
-          <SettingsRow label="ข้อความทักทายของ LINE Official Account Manager" description="ต้องปิดที่ LINE OA Manager เอง ถ้าเปิดไว้เพื่อนใหม่จะได้รับข้อความต้อนรับซ้ำสองข้อความ" />
-          <SettingsRow label="เมื่อบล็อก" description="หยุดส่งข้อความหาคนนั้นเอง และแสดงในหน้า บล็อก LINE OA" />
-          <SettingsRow label="เมื่อปลดบล็อก" description="กลับมาส่งได้เอง ไม่ส่งข้อความต้อนรับซ้ำ และไม่เปลี่ยนสถานะลงทะเบียน" />
-          <SettingsRow label="เพื่อนเดิมที่กลับมาเพิ่มใหม่" description="ใช้ข้อมูลเดิม ไม่สร้างรายการซ้ำ และไม่ลบคำขอลงทะเบียนที่รออยู่" />
         </SettingsRowsCard>
       </LineEditorLayout>
     )
@@ -418,13 +410,6 @@ export function LineSettingsPanel({ config, setConfig, view, footer, templateCat
       if (Object.keys(required).length === 0) delete next.required
       setLine({ register: next })
     }
-    const setOtherNumber = (key: string, value: number | undefined) =>
-      setConfig((c) => {
-        const next = { ...c.line.other }
-        if (value === undefined) delete next[key]
-        else next[key] = value
-        return { ...c, line: { ...c.line, other: next } }
-      })
     const ownerLine = reg.notifyOwner !== false
     return (
       <LineEditorLayout
@@ -457,29 +442,9 @@ export function LineSettingsPanel({ config, setConfig, view, footer, templateCat
               <SettingsSwitch label={`ต้องกรอก${LINE_REGISTER_FIELD_LABELS[field]}`} checked={reg.required?.[field] === true} onChange={(on) => setRequired(field, on)} />
             </SettingsRow>
           ))}
-          {([...(['linkCodeTtlMinutes', 'linkMaxFailures'] as const), ...LINE_ABUSE_NUMBER_KEYS]).map((key) => {
-            const o = LINE_NUMBER_OPTIONS[key]
-            const value = typeof line.other[key] === 'number' ? (line.other[key] as number) : o.default
-            return (
-              <SettingsRow key={key} label={<label htmlFor={`line-opt-${key}`}>{o.label}</label>}>
-                <NumericInput
-                  id={`line-opt-${key}`}
-                  value={value}
-                  min={o.min}
-                  max={o.max}
-                  allowDecimals={false}
-                  defaultValueOnBlur={o.default}
-                  onChange={(v) => setOtherNumber(key, v === '' ? undefined : Math.min(Math.max(v, o.min), o.max))}
-                  className={SETTINGS_ROW_NUMBER}
-                />
-              </SettingsRow>
-            )
-          })}
-          <SettingsRow label="ระงับอัตโนมัติเมื่อพบการใช้งานผิดปกติ" description="ระงับเฉพาะประเภทที่ฝ่าฝืน เจ้าของยกเลิกการระงับรายคนได้">
+          <SettingsRow label="ระงับอัตโนมัติเมื่อพบการใช้งานผิดปกติ">
             <SettingsSwitch label="ระงับอัตโนมัติเมื่อพบการใช้งานผิดปกติ" checked={line.other.abuseAutoSuspend !== false} onChange={(on) => setLine({ other: { ...line.other, abuseAutoSuspend: on } })} />
           </SettingsRow>
-          <SettingsRow label="ผู้ตรวจและอนุมัติ" description="เจ้าของร้านเท่านั้น ตรวจสิทธิ์ซ้ำที่ฐานข้อมูลทุกครั้ง" />
-          <SettingsRow label="ตรวจข้อมูลซ้ำ" description="เทียบเบอร์โทรกับลูกค้าเดิมทุกครั้ง แต่ไม่ผูกให้เอง ร้านเป็นผู้ตัดสิน" />
         </SettingsRowsCard>
         <SettingsRowsCard title="ประกาศความเป็นส่วนตัว (แสดงก่อนกดส่งฟอร์ม)" icon={ClipboardCheck}>
           <div className="p-3">
@@ -497,45 +462,6 @@ export function LineSettingsPanel({ config, setConfig, view, footer, templateCat
               className={`${SETTINGS_INPUT} min-h-[90px] h-auto py-2 leading-relaxed resize-none`}
             />
           </div>
-        </SettingsRowsCard>
-      </LineEditorLayout>
-    )
-  }
-
-  // OWNER_ALERTS: the owner gets everything automatically (owner 2026-11-26: ข); one switch for all of it
-  if (view === 'OWNER_ALERTS') {
-    const ownerOn = (line.other.ownerAlerts as { enabled?: boolean } | undefined)?.enabled !== false
-    return (
-      <LineEditorLayout
-        preview={
-          <LineChatPreview
-            shopName={shopName}
-            caption={<b className="text-slate-800 dark:text-slate-200">เจ้าของจะเห็นแบบนี้</b>}
-            bubbles={[
-              ownerOn
-                ? { from: 'shop', text: fill(effectiveText('STAFF_NOTICE', line.templates.STAFF_NOTICE), { หัวข้อ: 'ใกล้ครบกำหนดคืน', รายละเอียด: 'บิล BR-0142 คุณสมหญิง ครบกำหนดคืนพรุ่งนี้' }) }
-                : { from: 'shop', text: 'ปิดอยู่ เจ้าของจะไม่ได้รับแจ้งเตือนทาง LINE', empty: true },
-            ]}
-          />
-        }
-      >
-        <SettingsRowsCard title="แจ้งเตือนเจ้าของทาง LINE" icon={BellRing} footer={footer}>
-          <SettingsRow label="รับแจ้งเตือนทุกเรื่องอัตโนมัติ">
-            <SettingsSwitch
-              label="รับแจ้งเตือนทุกเรื่องอัตโนมัติ"
-              checked={ownerOn}
-              onChange={(on) => setLine({ other: { ...line.other, ownerAlerts: { enabled: on } } })}
-            />
-          </SettingsRow>
-          {LINE_OWNER_ALERTS.map((a) => (
-            <SettingsRow key={a.label} label={a.label}>
-              <span className={SETTINGS_HELPER}>{a.always || ownerOn ? 'ได้รับ' : 'ปิดอยู่'}</span>
-            </SettingsRow>
-          ))}
-          {/* the linked OWNER's LINE only; off until switched on (owner 2026-11-25) */}
-          <SettingsRow label="เจ้าของพิมพ์สั่งในแชต LINE">
-            <SettingsSwitch label="เจ้าของพิมพ์สั่งในแชต LINE" checked={line.other.ownerCommands === true} onChange={(on) => setLine({ other: { ...line.other, ownerCommands: on } })} />
-          </SettingsRow>
         </SettingsRowsCard>
       </LineEditorLayout>
     )

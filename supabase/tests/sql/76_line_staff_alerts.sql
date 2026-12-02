@@ -1,7 +1,7 @@
--- Rule tests for supabase/migrations/20261202120000_line_staff_alerts_v1.sql (owner 2026-12-02).
+-- Rule tests for supabase/migrations/20261202120000_line_staff_alerts_v1.sql + 20261202140000_line_owner_alerts_audit_v1.sql (owner 2026-12-02).
 -- การแจ้งเตือน › พนักงานในระบบ / พนักงานนอกระบบ: one person at a time, each notice switched on or off for that
 -- person (due dates with their own lead time); nobody gets a notice they were not given; the owner as before.
--- Uses t.lf_link / t.lf_unlink (63_line_forms.sql) and t.staff / t.dispatch (55_line_job_steps.sql).
+-- Uses t.lf_link / t.lf_unlink (63_line_forms.sql), t.staff / t.dispatch (55_line_job_steps.sql), t.issue + t.v('uc') (72, 73).
 \set ON_ERROR_STOP 1
 
 SELECT t.set('sa_owner_line', t.lf_link('owner', '7'));
@@ -121,6 +121,41 @@ UPDATE public.store_settings
    SET policies = CASE WHEN t.v('sa_hour') = '' THEN policies #- '{line,reminderHour}'
                        ELSE jsonb_set(policies, '{line,reminderHour}', to_jsonb(t.v('sa_hour')::integer)) END
  WHERE singleton;
+
+-- 4b. แจ้งเตือนเจ้าของ (20261202140000): the owner's own switch per notice; nothing saved yet = everything on
+SELECT t.check('ALERTS', 'owner page: the linked owner, every notice on before anything is saved',
+    (SELECT (SELECT count(*) FROM jsonb_each(p -> 'alerts') e WHERE (e.value ->> 'enabled')::boolean) = 14
+       FROM jsonb_array_elements(t.ok('ALERTS', 'owner lists the owner page', 'owner', $q$select public.line_alert_people('OWNERS')$q$)) p
+      WHERE p ->> 'id' = t.u('owner')::text));
+SELECT t.err('ALERTS', 'a member cannot be saved on the owner page', 'owner',
+    format($q$select public.line_alert_prefs_save('OWNERS', %L::uuid, '{}'::jsonb)$q$, t.u('cashier')), 'PERSON_NOT_FOUND');
+SELECT t.ok('ALERTS', 'owner: low stock off, slips off, appointments 1 hour before, the rest on', 'owner', format($q$select public.line_alert_prefs_save('OWNERS', %L::uuid,
+    '{"LOW_STOCK":{"enabled":false},"LINE_SLIP":{"enabled":false},"APPOINTMENT_DUE":{"enabled":true,"leadMinutes":60},
+      "PAYMENT_DUE":{"enabled":true},"DELIVERY_DUE":{"enabled":true},"LINE_PAY_TAP":{"enabled":true}}'::jsonb)$q$, t.u('owner')));
+SELECT public._notify('SA-LOW:2', 'LOW_STOCK', 'WARNING', t.u('owner'), NULL, 'PRODUCT', gen_random_uuid(), 'สินค้าใกล้หมด', 'เหลือ 1');
+SELECT t.check('ALERTS', 'owner switched low stock off: not on the owner''s LINE, the cashier still gets it',
+    NOT EXISTS (SELECT 1 FROM public.line_notification_recipients((SELECT id FROM public.notifications WHERE event_key = 'SA-LOW:2'))
+                 WHERE contact_id = t.v('sa_owner_c')::uuid)
+    AND EXISTS (SELECT 1 FROM public.line_notification_recipients((SELECT id FROM public.notifications WHERE event_key = 'SA-LOW:2'))
+                 WHERE contact_id = t.v('sa_cash_c')::uuid));
+SELECT t.check('ALERTS', 'owner appointments 1 hour before: tomorrow''s jobs are not due yet for the owner',
+    NOT EXISTS (SELECT 1 FROM public.line_team_reminders_due() r WHERE r.contact_id = t.v('sa_owner_c')::uuid
+                 AND r.source_id IN (t.v('sa_apt_two')::uuid, t.v('sa_apt_free')::uuid)));
+SELECT public._notify('SA-APT:1', 'APPOINTMENT_DUE', 'INFO', t.u('owner'), NULL, 'APPOINTMENT', t.v('sa_apt_two')::uuid, 'นัด', 'พรุ่งนี้');
+SELECT t.check('ALERTS', 'the in-app due-date notice no longer reaches the owner''s LINE too (timed round only)',
+    NOT EXISTS (SELECT 1 FROM public.line_notification_recipients((SELECT id FROM public.notifications WHERE event_key = 'SA-APT:1'))));
+SELECT t.set('sa_slip_bill', (t.ok('ALERTS', 'bill for the slip check', 'cashier', t.issue('slip_prod', 1, 'key-staff-alerts-slip', NULL, false, true))) -> 'bill' ->> 'id');
+SELECT t.set('sa_slip', public.line_slip_submit(t.v('uc'), t.v('sa_slip_bill')::uuid, 5, t.v('sa_slip_bill') || '/' || gen_random_uuid() || '.jpg',
+    '[{"type":"text","text":"ลูกค้าแนบสลิป"}]'::jsonb) ->> 'slip_id');
+SELECT t.check('ALERTS', 'owner switched slips off: no owner LINE message for the slip, the in-app notice stays',
+    NOT EXISTS (SELECT 1 FROM public.line_deliveries WHERE dedupe_key LIKE 'SLIP:' || t.v('sa_slip') || ':%')
+    AND EXISTS (SELECT 1 FROM public.notifications WHERE event_key = 'LINE_SLIP:' || t.v('sa_slip') || ':' || t.u('owner')));
+SELECT t.check('ALERTS', 'owner helpers are internal',
+    NOT has_function_privilege('authenticated', 'public._line_owner_alerts(uuid)', 'EXECUTE')
+    AND NOT has_function_privilege('service_role', 'public._line_owner_wants(uuid, text)', 'EXECUTE'));
+SELECT t.ok('ALERTS', 'put back: reject the test slip', 'cashier',
+    format($q$select public.line_slip_reject(%L::uuid, 'ทดสอบ', '[{"type":"text","text":"ทดสอบ"}]'::jsonb)$q$, t.v('sa_slip')));
+DELETE FROM public.line_alert_prefs WHERE profile_id = t.u('owner');
 
 -- 5. The old shop-wide staff switches are gone
 SELECT t.err_admin('ALERTS', 'policies.line.notify is refused',
