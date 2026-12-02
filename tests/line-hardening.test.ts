@@ -212,7 +212,7 @@ describe('policies.line validation (TS and SQL agree)', () => {
         linkMaxFailures: 5,
         linkLockMinutes: 15,
         linkGlobalMaxFailures: 30,
-        notify: { PAYMENT_DUE: true, LOW_STOCK: false },
+        customerStages: { ACCEPT: true },
         templates: { TEST: 'ทดสอบจาก {ชื่อร้าน}', TASK_NOT_ALLOWED: 'ไม่ใช่งานของคุณ' },
         // แจ้งเตือนอัตโนมัติ on / off per audience (owner 2026-11-28)
         customerAlerts: { enabled: false },
@@ -229,9 +229,11 @@ describe('policies.line validation (TS and SQL agree)', () => {
     [{ linkMaxFailures: 5.5 }, 'line.linkMaxFailures'],
     [{ linkLockMinutes: '15' }, 'line.linkLockMinutes'],
     [{ linkCodeTtlMinutes: 61 }, 'line.linkCodeTtlMinutes'],
-    [{ notify: [] }, 'line.notify'],
-    [{ notify: { PAYMENT_DUE: 'yes' } }, 'line.notify.PAYMENT_DUE'],
-    [{ notify: { 'bad-type': true } }, 'line.notify.bad-type'],
+    // the shop-wide staff switches are gone: each staff member has their own (20261202120000)
+    [{ notify: { PAYMENT_DUE: true } }, 'line.notify'],
+    [{ staffReminders: {} }, 'line.staffReminders'],
+    [{ customerStages: { ACCEPT: 'yes' } }, 'line.customerStages.ACCEPT'],
+    [{ customerStages: { 'bad-type': true } }, 'line.customerStages.bad-type'],
     [{ templates: { NOPE: 'x' } }, 'line.templates.NOPE'],
     [{ templates: { TEST: '   ' } }, 'line.templates.TEST'],
     [{ templates: { TEST: 'สวัสดี {ชื่อลูกค้า}' } }, 'line.templates.TEST'],

@@ -2,11 +2,12 @@ import { textMessage, type TemplateOverrides } from './templates'
 
 /**
  * notifications -> LINE (spec F4). The notice row stays the only event; this only queues one
- * outbox row per eligible staff contact. The database decides who is eligible (switch in
- * policies.line.notify, menu, ACTIVE, LINKED) and dedupes per (notification, contact).
+ * outbox row per eligible contact. The database decides who is eligible (the owner by ownerAlerts,
+ * each staff member by their own switch, migration 20261202120000) and gives the outbox key: per
+ * (notification, contact) for the owner, per (event, contact) for staff.
  */
 export interface FanoutStore {
-  recipients(notificationId: string): Promise<Array<{ contact_id: string }>>
+  recipients(notificationId: string): Promise<Array<{ contact_id: string; dedupe_key: string }>>
   notification(notificationId: string): Promise<{ id: string; event_type: string; entity_id: string; title: string; body: string } | null>
   enqueueSystem(input: {
     contactId: string
@@ -33,7 +34,7 @@ export async function fanOutNotification(store: FanoutStore, notificationId: str
       sourceId: n.entity_id,
       templateKey: 'STAFF_NOTICE',
       messages,
-      dedupeKey: `N:${n.id}:${r.contact_id}`,
+      dedupeKey: r.dedupe_key,
     })
     if (res.duplicate) duplicates++
     else queued++

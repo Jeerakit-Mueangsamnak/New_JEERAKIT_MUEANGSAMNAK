@@ -9,7 +9,7 @@ import { processOutbox } from '@/lib/line/outbox'
 import { lineOaAddFriendUrl, lineOaMessageUrl } from '@/lib/line/oa-link'
 import { createLineProvider, lineDeliveryMode } from '@/lib/line/provider'
 import { formatThaiDate, reminderMessages, type CronShop, type ReminderRow } from '@/lib/line/cron'
-import { type LineInviteKind } from '@/lib/line/config'
+import { validLineAlertPrefs, type LineAlertGroup, type LineAlertPrefs, type LineInviteKind } from '@/lib/line/config'
 import { billDesignMessage, cardMessage, type FlexButton } from '@/lib/line/flex'
 import { isLineCardColor, LINE_CARD_COLORS, LINE_CARD_LIMITS } from '@/lib/line/bill-card-design'
 import { SHOP_LINE_CARDS_COLUMN, SHOP_LINE_ID_COLUMN, SHOP_LINE_TEMPLATES_COLUMN } from '@/lib/line/policy'
@@ -83,6 +83,8 @@ const ERRORS: Array<[RegExp, string]> = [
   [/^PAYMENT_DATE_IN_FUTURE/, 'วันที่รับเงินต้องไม่เกินวันนี้'],
   [/^INVALID_AMOUNT/, 'จำนวนเงินไม่ถูกต้อง'],
   [/^LINE_TASK_STATUS_INVALID/, 'สถานะไม่ถูกต้อง (หมายเหตุไม่เกิน 500 ตัวอักษร)'],
+  [/^INVALID_ALERTS|^INVALID_GROUP/, 'การตั้งค่าแจ้งเตือนไม่ถูกต้อง กรุณาลองใหม่'],
+  [/^PERSON_NOT_FOUND/, 'ไม่พบพนักงานคนนี้ หรือถูกระงับแล้ว กรุณารีเฟรช'],
   [/PGRST202|Could not find the function/, 'ระบบ LINE ยังไม่พร้อมในฐานข้อมูลนี้'],
 ]
 
@@ -374,6 +376,29 @@ export interface JobStaff {
 /** Staff a job or a quick task can be sent to: the shop's staff list, active, LINE linked and confirmed (owner 2026-11-29). */
 export async function listJobStaff() {
   return callRpc<JobStaff[]>('line_job_staff_list', {})
+}
+
+/** One person on การแจ้งเตือน › พนักงานในระบบ / พนักงานนอกระบบ (owner 2026-12-02), with their own switches. */
+export interface LineAlertPerson {
+  id: string
+  /** EMP001 … for the staff list; the app role for members */
+  code: string
+  name: string
+  line_name: string | null
+  alerts: LineAlertPrefs
+}
+
+/** The linked people of one group (OWNER): MEMBERS = app members with their own LINE, STAFF = the staff list. */
+export async function listLineAlertPeople(group: LineAlertGroup) {
+  if (group !== 'MEMBERS' && group !== 'STAFF') return bad('คำขอไม่สมบูรณ์ กรุณาลองใหม่')
+  return callRpc<LineAlertPerson[]>('line_alert_people', { p_group: group })
+}
+
+/** Saves one person's switches (OWNER); the database checks the keys and ranges again. */
+export async function saveLineAlertPrefs(group: LineAlertGroup, personId: string, alerts: LineAlertPrefs) {
+  if ((group !== 'MEMBERS' && group !== 'STAFF') || !UUID.test(personId || '')) return bad('ไม่พบพนักงานคนนี้')
+  if (!validLineAlertPrefs(alerts)) return bad('การตั้งค่าแจ้งเตือนไม่ถูกต้อง กรุณาลองใหม่')
+  return callRpc<LineAlertPrefs>('line_alert_prefs_save', { p_group: group, p_id: personId, p_alerts: alerts })
 }
 
 /**
@@ -1107,13 +1132,11 @@ export interface LineSlipRow {
   status: LineSlipStatus
   approved_amount: number | null
   reject_reason: string | null
-  image_path: string
+  /** null = the customer opened the pay form but sent no picture yet (owner 2026-12-02) */
+  image_path: string | null
   created_at: string
   decided_at: string | null
   decided_by: string | null
-  /** automatic slip check (owner 2026-11-26): null = not checked */
-  check_status?: 'PASS' | 'FAIL' | 'ERROR' | null
-  check_detail?: { reasons?: string[]; amount_slip?: number; receiver?: string; duplicate?: boolean } | null
 }
 
 const SLIP_STATUSES: readonly string[] = ['PENDING', 'APPROVED', 'REJECTED']
@@ -1129,8 +1152,8 @@ export async function listLineSlips(status: LineSlipStatus | 'ALL', offset: numb
 }
 
 /** A 5-minute link to the slip picture (the bucket lets members with the bills menu read it). */
-export async function getLineSlipImageUrl(path: string): Promise<LineActionResult<string>> {
-  if (!/^[0-9a-f-]{36}\/[0-9a-f-]{36}\.(jpg|png|webp)$/.test(path || '')) return bad('ไม่พบรูปสลิป')
+export async function getLineSlipImageUrl(path: string | null): Promise<LineActionResult<string>> {
+  if (!path || !/^[0-9a-f-]{36}\/[0-9a-f-]{36}\.(jpg|png|webp)$/.test(path)) return bad('ไม่พบรูปสลิป')
   const supabase = await createServerSupabase()
   const { data, error } = await supabase.storage.from('payment-slips').createSignedUrl(path, 300)
   if (error || !data?.signedUrl) return bad('เปิดรูปสลิปไม่สำเร็จ')

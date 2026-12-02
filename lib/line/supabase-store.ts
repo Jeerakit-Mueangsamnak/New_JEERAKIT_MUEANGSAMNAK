@@ -13,8 +13,7 @@ import type { InteractionDecision } from './webhook'
 import { type RichMenuPerson, type RichMenuSyncStore } from './rich-menu-sync'
 import { lineOaMessageUrl } from './oa-link'
 import { type MenuCustomerBills, type MenuOwner, type MenuReturnRequest, type MenuStaffJobs, type MenuStock } from './role-menu'
-import { SHOP_LINE_CARDS_COLUMN, SHOP_LINE_ID_COLUMN, SHOP_LINE_SLIP_CHECK_COLUMN, SHOP_LINE_TEMPLATES_COLUMN } from './policy'
-import { parseSlipCheck, type SlipCheckOutcome, type SlipCheckSettings } from './slip-check'
+import { SHOP_LINE_CARDS_COLUMN, SHOP_LINE_ID_COLUMN, SHOP_LINE_TEMPLATES_COLUMN } from './policy'
 
 /**
  * Database side of the webhook and the outbox, through the service_role-only RPCs of
@@ -100,14 +99,13 @@ export function createSupabaseLineStore(db: SupabaseClient = createAdminClient()
   uploadJobPhoto(path: string, bytes: Uint8Array, contentType: string): Promise<void>
   removeJobPhotos(paths: string[]): Promise<void>
   payForm(lineUserId: string, billId: string): Promise<LiffPayForm>
+  /** The customer opened the pay form: one waiting item per bill and LINE, the shop is told in the app (owner 2026-12-02). */
+  payTap(lineUserId: string, billId: string): Promise<{ result: string; slip_id?: string; created?: boolean }>
   uploadSlip(path: string, bytes: Uint8Array, contentType: string): Promise<void>
   removeSlip(path: string): Promise<void>
   /** First scan of a staff QR: the QR dies, the chat code comes back once. */
   staffQrScan(token: string): Promise<{ result: 'OK' | 'DEAD'; code?: string }>
   slipSubmit(input: { lineUserId: string; billId: string; amount: number; path: string; ownerMessages: unknown[] | null }): Promise<{ result: 'OK' | 'NOT_FOUND' | 'SUSPENDED' | 'NOT_PAYABLE' | 'INVALID_INPUT' | 'TOO_MANY'; slip_id?: string }>
-  slipCheckSettings(): Promise<SlipCheckSettings>
-  slipCheckKey(): Promise<string | null>
-  slipCheckSave(slipId: string, outcome: SlipCheckOutcome): Promise<{ result: string; check_status?: string; duplicate?: boolean }>
   /** The menu ids the owner published (kept after LINE accepted the menu); the old id comes back so it can be deleted at LINE. */
   richMenuSave(kind: RichMenuKind, richMenuId: string, actorId: string | null): Promise<string | null>
   richMenuClear(kind: RichMenuKind, actorId: string | null): Promise<string | null>
@@ -241,6 +239,7 @@ export function createSupabaseLineStore(db: SupabaseClient = createAdminClient()
     staffQrScan: (token) => call(db, 'line_staff_qr_scan', { p_token: token }),
 
     payForm: (lineUserId, billId) => call<LiffPayForm>(db, 'line_pay_form', { p_line_user_id: lineUserId, p_bill_id: billId }),
+    payTap: (lineUserId, billId) => call<{ result: string; slip_id?: string; created?: boolean }>(db, 'line_pay_tap', { p_line_user_id: lineUserId, p_bill_id: billId }),
 
     async uploadSlip(path, bytes, contentType) {
       const { error } = await db.storage.from(SLIP_BUCKET).upload(path, bytes, { contentType, upsert: false })
@@ -290,20 +289,6 @@ export function createSupabaseLineStore(db: SupabaseClient = createAdminClient()
     menuStaffJobs: (lineUserId) => call<MenuStaffJobs>(db, 'line_menu_staff_jobs', { p_line_user_id: lineUserId }),
     menuStock: (lineUserId, categoryId) => call<MenuStock>(db, 'line_menu_stock', { p_line_user_id: lineUserId, p_category: categoryId }),
     menuOwner: (lineUserId, what) => call<MenuOwner>(db, 'line_menu_owner', { p_line_user_id: lineUserId, p_what: what }),
-
-    // automatic slip check (owner 2026-11-26): the switch and account names, the service key (Vault), the result
-    async slipCheckSettings() {
-      const { data } = await db.from('store_settings').select(SHOP_LINE_SLIP_CHECK_COLUMN).eq('singleton', true).maybeSingle()
-      return parseSlipCheck((data as { slip_check?: unknown } | null)?.slip_check)
-    },
-    slipCheckKey: () => call<string | null>(db, 'line_slip_check_key', {}),
-    slipCheckSave: (slipId, outcome) =>
-      call<{ result: string; check_status?: string; duplicate?: boolean }>(db, 'line_slip_check_save', {
-        p_slip_id: slipId,
-        p_status: outcome.status,
-        p_ref: outcome.ref,
-        p_detail: outcome.detail,
-      }),
 
     enqueueRegister: async (input) => {
       const r = await call<{ duplicate?: boolean; skipped?: string }>(db, 'line_outbox_enqueue_register', {
@@ -428,7 +413,7 @@ export function createSupabaseLineStore(db: SupabaseClient = createAdminClient()
     },
 
     recipients: (notificationId) =>
-      call<Array<{ contact_id: string }>>(db, 'line_notification_recipients', { p_notification_id: notificationId }).then((rows) => rows ?? []),
+      call<Array<{ contact_id: string; dedupe_key: string }>>(db, 'line_notification_recipients', { p_notification_id: notificationId }).then((rows) => rows ?? []),
 
     async notification(notificationId) {
       const { data, error } = await db

@@ -4,13 +4,13 @@ import { decodeJobPhoto } from '@/lib/line/job-photos'
 import { textMessage } from '@/lib/line/templates'
 import { processOutbox } from '@/lib/line/outbox'
 import { createLineProvider, lineDeliveryMode } from '@/lib/line/provider'
-import { checkSlipWithEasySlip } from '@/lib/line/slip-check'
 
 /**
  * Pay form in LINE (LIFF, owner 2026-11-25), from the bill card's ชำระเงิน / แนบสลิป buttons. LOAD = the bill, the
  * shop's PromptPay / account and the slips sent; SLIP = one slip picture + the amount. Public: the LINE ID token
  * (checked with LINE) proves the person, and the database answers only for that bill's own checked customer.
- * A slip never takes money by itself: the shop checks it on สลิปรอตรวจ.
+ * Opening the form (ชำระเงิน) is a waiting item on สลิปรอตรวจ too, so the shop checks the bank even without a picture
+ * (owner 2026-12-02); a slip sent later fills that item. A slip never takes money by itself: a member approves it.
  */
 export const dynamic = 'force-dynamic'
 
@@ -27,20 +27,6 @@ const answer = (form: LiffPayForm, extra: Record<string, unknown> = {}) =>
   Response.json({ ok: true, bill: form.bill, customer: form.customer ?? null, shop: form.shop, slips: form.slips ?? [], ...extra })
 const money = (n: number) => n.toLocaleString('th-TH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 
-/** Runs the slip check when the shop switched it on and set the service key. */
-async function checkSlip(store: ReturnType<typeof createSupabaseLineStore>, slipId: string, photo: { bytes: Uint8Array; type: string }, amount: number): Promise<void> {
-  try {
-    const settings = await store.slipCheckSettings()
-    if (!settings.enabled) return
-    const apiKey = await store.slipCheckKey()
-    if (!apiKey) return
-    const outcome = await checkSlipWithEasySlip({ apiKey, bytes: photo.bytes, type: photo.type, amount, receiverNames: settings.receiverNames })
-    await store.slipCheckSave(slipId, outcome)
-  } catch {
-    // the slip waits for the shop without a label
-  }
-}
-
 export async function POST(request: Request): Promise<Response> {
   const req = await readLiffRequest(request)
   if (!req.ok) return req.response
@@ -54,7 +40,16 @@ export async function POST(request: Request): Promise<Response> {
   try {
     const form = await store.payForm(lineUserId, billId)
     if (form.result !== 'OK' || !form.bill) return fail(form.result, form.result === 'NOT_FOUND' ? 404 : 403)
-    if (action === 'LOAD') return answer(form)
+    if (action === 'LOAD') {
+      if (form.bill.payable) {
+        try {
+          await store.payTap(lineUserId, billId)
+        } catch {
+          // the form still opens; the shop sees the slip when it comes
+        }
+      }
+      return answer(form)
+    }
 
     const amount = typeof body.amount === 'number' ? Math.round(body.amount * 100) / 100 : Number.NaN
     const photo = decodeJobPhoto(body.photo)
@@ -77,8 +72,6 @@ export async function POST(request: Request): Promise<Response> {
     }
     // saved: the picture belongs to the slip now, whatever happens below
     path = null
-    // automatic check (owner 2026-11-26): a label for the shop, never money by itself; a failure leaves the slip as it is
-    if (r.slip_id) await checkSlip(store, r.slip_id, photo, amount)
     // the owner's notice goes out now with real LINE (a failed push waits in the outbox)
     if (lineDeliveryMode() === 'live') {
       try {

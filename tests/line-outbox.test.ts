@@ -127,11 +127,11 @@ describe('outbox: idempotency, retry, mock provider', () => {
 })
 
 describe('notification fan-out', () => {
-  it('queues one row per eligible contact with a per-(notice, contact) key, from the notice text', async () => {
+  it('queues one row per eligible contact with the key the database gives, from the notice text', async () => {
     const enqueued: string[] = []
     const store: FanoutStore = {
       notification: async () => ({ id: 'n1', event_type: 'RENTAL_DUE_SOON', entity_id: 'b1', title: 'ใกล้ถึงวันคืน: BL-1', body: 'คืนพรุ่งนี้' }),
-      recipients: async () => [{ contact_id: 'c1' }, { contact_id: 'c2' }],
+      recipients: async () => [{ contact_id: 'c1', dedupe_key: 'N:n1:c1' }, { contact_id: 'c2', dedupe_key: 'NS:e1:c2' }],
       enqueueSystem: async (input) => {
         const dup = enqueued.includes(input.dedupeKey)
         enqueued.push(input.dedupeKey)
@@ -141,7 +141,7 @@ describe('notification fan-out', () => {
     }
     expect(await fanOutNotification(store, 'n1')).toEqual({ queued: 2, duplicates: 0 })
     expect(await fanOutNotification(store, 'n1')).toEqual({ queued: 0, duplicates: 2 })
-    expect(enqueued.slice(0, 2)).toEqual(['N:n1:c1', 'N:n1:c2'])
+    expect(enqueued.slice(0, 2)).toEqual(['N:n1:c1', 'NS:e1:c2'])
   })
 
   it('switched-off types (no recipients) queue nothing', async () => {

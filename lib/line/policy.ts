@@ -17,8 +17,6 @@ export const SHOP_LINE_ID_COLUMN = 'line_id:policies->business_profile->>lineId'
 export const SHOP_LINE_TEMPLATES_COLUMN = 'templates:policies->line->templates'
 /** Card or text per message (policies.line.templateCards, owner 2026-11-26): read together with the texts. */
 export const SHOP_LINE_CARDS_COLUMN = 'cards:policies->line->templateCards'
-/** Automatic slip check switch and the shop's receiving account names (policies.line.slipCheck). */
-export const SHOP_LINE_SLIP_CHECK_COLUMN = 'slip_check:policies->line->slipCheck'
 
 export const LINE_POLICY_INT_RANGES: Record<string, readonly [number, number]> = Object.fromEntries(
   Object.entries(LINE_NUMBER_OPTIONS).map(([k, o]) => [k, [o.min, o.max] as const]),
@@ -39,7 +37,7 @@ export function validateLinePolicy(line: unknown): LinePolicyCheck {
   for (const [key, value] of Object.entries(line)) {
     if (Object.prototype.hasOwnProperty.call(LINE_POLICY_INT_RANGES, key)) {
       if (!isInt(value, LINE_POLICY_INT_RANGES[key])) return { ok: false, path: `line.${key}` }
-    } else if (key === 'notify' || key === 'customerStages') {
+    } else if (key === 'customerStages') {
       if (!isObject(value)) return { ok: false, path: `line.${key}` }
       for (const [type, on] of Object.entries(value)) {
         if (!EVENT_TYPE.test(type) || typeof on !== 'boolean') return { ok: false, path: `line.${key}.${type.slice(0, 60)}` }
@@ -74,9 +72,9 @@ export function validateLinePolicy(line: unknown): LinePolicyCheck {
         }
       }
     } else if (key === 'ownerAlerts' || key === 'customerAlerts' || key === 'staffAlerts') {
-      // { enabled } per audience, missing = on (customer / staff: owner 2026-11-28, migration 20261128163604)
+      // { enabled } per audience, missing = on (owner 2026-11-28); staffAlerts stops every automatic staff notice (20261202120000)
       if (!isObject(value) || Object.entries(value).some(([f, v]) => f !== 'enabled' || typeof v !== 'boolean')) return { ok: false, path: `line.${key}` }
-    } else if (key === 'reminders' || key === 'staffReminders') {
+    } else if (key === 'reminders') {
       if (!isObject(value)) return { ok: false, path: `line.${key}` }
       for (const [rule, setting] of Object.entries(value)) {
         const path = `line.${key}.${rule.slice(0, 60)}`
@@ -99,18 +97,6 @@ export function validateLinePolicy(line: unknown): LinePolicyCheck {
               : f === 'color' ? !/^#[0-9A-Fa-f]{6}$/.test(v)
               : true)
           if (bad) return { ok: false, path: `${path}.${f.slice(0, 40)}` }
-        }
-      }
-    } else if (key === 'slipCheck') {
-      if (!isObject(value)) return { ok: false, path: 'line.slipCheck' }
-      for (const [f, v] of Object.entries(value)) {
-        const path = `line.slipCheck.${f.slice(0, 60)}`
-        if (f === 'enabled') {
-          if (typeof v !== 'boolean') return { ok: false, path }
-        } else if (f === 'receiverNames') {
-          if (!Array.isArray(v) || v.length > 5 || v.some((n) => typeof n !== 'string' || n.trim() === '' || n.length > 100)) return { ok: false, path }
-        } else {
-          return { ok: false, path }
         }
       }
     } else if (key === 'templates') {

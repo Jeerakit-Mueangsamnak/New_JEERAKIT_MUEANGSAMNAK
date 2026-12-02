@@ -95,8 +95,7 @@ export function LineSchedulePanel({ config, setConfig }: Props) {
 }
 
 /**
- * The due-date rules of one audience (owner 2026-11-26): ลูกค้า = policies.line.reminders, พนักงาน =
- * policies.line.staffReminders. Each rule has its switch and, when it has a due time, how long before it goes
+ * The customers' due-date rules (owner 2026-11-26): policies.line.reminders. Each rule has its switch and, when it has a due time, how long before it goes
  * (LINE_LEAD_OPTIONS: minutes, hours, days).
  */
 export function LineReminderRulesCard({
@@ -105,7 +104,7 @@ export function LineReminderRulesCard({
   policyKey,
   title,
   footer,
-}: Props & { policyKey: 'reminders' | 'staffReminders'; title: string; footer?: ReactNode }) {
+}: Props & { policyKey: 'reminders'; title: string; footer?: ReactNode }) {
   const reminders = (config.line.other[policyKey] ?? {}) as LineReminderSettings
   const setRule = (key: LineReminderRuleKey, patch: Partial<LineReminderRuleSetting>) =>
     setConfig((c) => {
@@ -123,49 +122,72 @@ export function LineReminderRulesCard({
         const on = s.enabled === true
         return (
           <SettingsRow key={rule.key} label={rule.label}>
-            {rule.fields.map((f) =>
-              f.key === 'leadMinutes' ? (
-                <span key={f.key} className="flex items-center gap-1">
-                  <label className={SETTINGS_ROW_UNIT} htmlFor={`line-${policyKey}-${rule.key}-lead`}>
-                    {f.label}
-                  </label>
-                  <select
-                    id={`line-${policyKey}-${rule.key}-lead`}
-                    value={ruleLeadMinutes(s)}
-                    disabled={!on}
-                    onChange={(e) => setRule(rule.key, { leadMinutes: Number(e.target.value) })}
-                    className={`${SETTINGS_ROW_NUMBER} w-auto px-2`}
-                  >
-                    {LINE_LEAD_OPTIONS.map((o) => (
-                      <option key={o.minutes} value={o.minutes}>
-                        {o.label}
-                      </option>
-                    ))}
-                  </select>
-                </span>
-              ) : (
-                <span key={f.key} className="flex items-center gap-1">
-                  <label className={SETTINGS_ROW_UNIT} htmlFor={`line-${policyKey}-${rule.key}-${f.key}`}>
-                    {f.label}
-                  </label>
-                  <NumericInput
-                    id={`line-${policyKey}-${rule.key}-${f.key}`}
-                    value={s[f.key] ?? f.default}
-                    min={f.min}
-                    max={f.max}
-                    allowDecimals={false}
-                    defaultValueOnBlur={f.default}
-                    disabled={!on}
-                    onChange={(v) => setRule(rule.key, { [f.key]: v === '' ? f.default : Math.min(Math.max(v, f.min), f.max) })}
-                    className={SETTINGS_ROW_NUMBER}
-                  />
-                </span>
-              ),
-            )}
+            <LineRuleFields idPrefix={`line-${policyKey}-${rule.key}`} ruleKey={rule.key} setting={s} disabled={!on} onChange={(patch) => setRule(rule.key, patch)} />
             <SettingsSwitch label={rule.label} checked={on} onChange={(enabled) => setRule(rule.key, { enabled })} />
           </SettingsRow>
         )
       })}
     </SettingsRowsCard>
+  )
+}
+
+/** The lead time / repeat boxes of one due-date rule: เตือนลูกค้า and the staff pages of การแจ้งเตือน (owner 2026-12-02). */
+export function LineRuleFields({
+  idPrefix,
+  ruleKey,
+  setting: s,
+  disabled,
+  onChange,
+}: {
+  idPrefix: string
+  ruleKey: LineReminderRuleKey
+  setting: LineReminderRuleSetting
+  disabled: boolean
+  onChange: (patch: Partial<LineReminderRuleSetting>) => void
+}) {
+  const rule = LINE_REMINDER_RULES.find((r) => r.key === ruleKey)
+  if (!rule) return null
+  return (
+    <>
+      {rule.fields.map((f) =>
+        f.key === 'leadMinutes' ? (
+          <span key={f.key} className="flex items-center gap-1">
+            <label className={SETTINGS_ROW_UNIT} htmlFor={`${idPrefix}-lead`}>
+              {f.label}
+            </label>
+            <select
+              id={`${idPrefix}-lead`}
+              value={ruleLeadMinutes(s)}
+              disabled={disabled}
+              onChange={(e) => onChange({ leadMinutes: Number(e.target.value) })}
+              className={`${SETTINGS_ROW_NUMBER} w-auto px-2`}
+            >
+              {LINE_LEAD_OPTIONS.map((o) => (
+                <option key={o.minutes} value={o.minutes}>
+                  {o.label}
+                </option>
+              ))}
+            </select>
+          </span>
+        ) : (
+          <span key={f.key} className="flex items-center gap-1">
+            <label className={SETTINGS_ROW_UNIT} htmlFor={`${idPrefix}-${f.key}`}>
+              {f.label}
+            </label>
+            <NumericInput
+              id={`${idPrefix}-${f.key}`}
+              value={s[f.key] ?? f.default}
+              min={f.min}
+              max={f.max}
+              allowDecimals={false}
+              defaultValueOnBlur={f.default}
+              disabled={disabled}
+              onChange={(v) => onChange({ [f.key]: v === '' ? f.default : Math.min(Math.max(v, f.min), f.max) })}
+              className={SETTINGS_ROW_NUMBER}
+            />
+          </span>
+        ),
+      )}
+    </>
   )
 }

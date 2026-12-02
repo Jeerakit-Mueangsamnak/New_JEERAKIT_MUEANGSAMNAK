@@ -111,7 +111,6 @@ const thTime = (iso: string | null | undefined) => (iso ? new Date(iso).toLocale
 const BRAND = '#06C755'
 const APPOINTMENT_TYPE: Record<string, string> = { DELIVERY: 'ส่งของ', PICKUP: 'รับของ', RETURN: 'รับคืน' }
 const METHOD_LABEL: Record<string, string> = { CASH: 'เงินสด', TRANSFER: 'โอน', QR: 'QR พร้อมเพย์', CARD: 'บัตร', OTHER: 'อื่น ๆ' }
-const CHECK_LABEL: Record<string, string> = { PASS: 'ตรวจผ่าน', FAIL: 'ตรวจไม่ผ่าน', ERROR: 'ตรวจไม่ได้' }
 
 const nothing = (ctx: MenuContext): LineMessage[] => [textMessage('MENU_NOTHING', {}, ctx.templates)]
 const notAllowed = (ctx: MenuContext): LineMessage[] => [textMessage('MENU_NOT_ALLOWED', {}, ctx.templates)]
@@ -251,7 +250,7 @@ export function ownerQueueMessages(what: 'SLIPS' | 'REGISTER', r: MenuOwner, ctx
     what === 'SLIPS'
       ? rowsIn.map((s) => ({
           label: `บิล ${String(s.bill_no ?? '-')}`,
-          value: `${String(s.customer_name ?? '-')} · ${baht(Number(s.amount))} บาท${s.check_status ? ` · ${CHECK_LABEL[String(s.check_status)] ?? ''}` : ''}`,
+          value: `${String(s.customer_name ?? '-')} · ${baht(Number(s.amount))} บาท${s.has_picture === false ? ' · ยังไม่แนบสลิป' : ''}`,
         }))
       : rowsIn.map((p) => ({ label: String(p.name ?? '-'), value: `${String(p.phone ?? '-')} · ${thDate(String(p.at ?? ''))}` }))
   const title = what === 'SLIPS' ? `สลิปรอตรวจ ${r.count} รายการ` : `ลูกค้าใหม่รออนุมัติ ${r.count} คน`

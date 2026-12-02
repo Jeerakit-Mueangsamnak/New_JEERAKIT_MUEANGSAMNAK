@@ -44,6 +44,7 @@ import { LineSettingsWorkspace } from '@/features/settings/components/LineSettin
 import { LineBillCardDesigner } from '@/features/settings/components/LineBillCardDesigner'
 import { LineMessageComposer } from '@/features/settings/components/LineMessageComposer'
 import { LineMembersPanel } from '@/features/settings/components/LineMembersPanel'
+import { LineStaffAlertsPanel } from '@/features/settings/components/line/LineStaffAlertsPanel'
 import { LineDeliveryLogPanel } from '@/features/settings/components/LineDeliveryLogPanel'
 import { LinePeopleList } from '@/features/settings/components/line/LinePeopleList'
 import { LineInviteArea } from '@/features/settings/components/line/LineInviteArea'
@@ -119,8 +120,8 @@ const SEND_ACTIONS = SEND_GROUPS.flatMap((g) => g.actions)
 /** แก้ไขข้อความ (owner 2026-11-30): the dropdown after ตั้งค่า LINE, the groups open their sections at the side. */
 
 /** ตั้งค่า LINE: the second row of tabs; การแจ้งเตือน and ประวัติ have a small choice of their own after it. */
-type SettingsPage = 'CONNECTION' | 'FRIEND' | 'REGISTER' | 'CATALOG' | 'MENU' | 'NOTICES' | 'SLIPCHECK' | 'STAFF' | 'HISTORY'
-type NoticePage = 'SCHEDULE' | 'NOTIFY' | 'OWNER_ALERTS'
+type SettingsPage = 'CONNECTION' | 'FRIEND' | 'REGISTER' | 'CATALOG' | 'MENU' | 'NOTICES' | 'STAFF' | 'HISTORY'
+type NoticePage = 'SCHEDULE' | 'MEMBER_ALERTS' | 'STAFF_ALERTS' | 'OWNER_ALERTS'
 type HistoryPage = 'HISTORY' | 'AUDIT' | 'CODES'
 const SETTINGS_PAGES: ReadonlyArray<{ id: SettingsPage; label: string }> = [
   { id: 'CONNECTION', label: 'การเชื่อมต่อ' },
@@ -129,13 +130,13 @@ const SETTINGS_PAGES: ReadonlyArray<{ id: SettingsPage; label: string }> = [
   { id: 'CATALOG', label: 'รายการสินค้า' },
   { id: 'MENU', label: 'เมนู LINE' },
   { id: 'NOTICES', label: 'การแจ้งเตือน' },
-  { id: 'SLIPCHECK', label: 'ตรวจสลิป' },
   { id: 'STAFF', label: 'พนักงานที่ผูก LINE' },
   { id: 'HISTORY', label: 'ประวัติ' },
 ]
 const NOTICE_PAGES: ReadonlyArray<{ id: NoticePage; label: string }> = [
   { id: 'SCHEDULE', label: 'ลูกค้า' },
-  { id: 'NOTIFY', label: 'พนักงาน' },
+  { id: 'MEMBER_ALERTS', label: 'พนักงานในระบบ' },
+  { id: 'STAFF_ALERTS', label: 'พนักงานนอกระบบ' },
   { id: 'OWNER_ALERTS', label: 'เจ้าของ' },
 ]
 const HISTORY_PAGES: ReadonlyArray<{ id: HistoryPage; label: string }> = [
@@ -144,7 +145,7 @@ const HISTORY_PAGES: ReadonlyArray<{ id: HistoryPage; label: string }> = [
   { id: 'CODES', label: 'รหัสเชิญ' },
 ]
 /** The settings pages kept in the LINE settings draft (LineSettingsWorkspace). */
-const DRAFT_SETTINGS: ReadonlySet<SettingsPage> = new Set<SettingsPage>(['FRIEND', 'REGISTER', 'CATALOG', 'SLIPCHECK'])
+const DRAFT_SETTINGS: ReadonlySet<SettingsPage> = new Set<SettingsPage>(['FRIEND', 'REGISTER', 'CATALOG'])
 
 /** Old links /line?tab=settings&view=… (chat menu buttons, the bell, older pages) to where that page is now. */
 type Place =
@@ -161,7 +162,8 @@ function placeOf(view: string): Place {
   if (view === 'MSG_OWNER') return { tab: 'MESSAGES', pick: 'OWNER' }
   if (view === 'OWN' || view === 'CARD') return { tab: 'MESSAGES', pick: view }
   if (view.startsWith('MSG_') || view === 'TEMPLATES') return { tab: 'MESSAGES', pick: 'CUSTOMER' }
-  if (view === 'SCHEDULE' || view === 'NOTIFY' || view === 'OWNER_ALERTS') return { tab: 'SETTINGS', page: 'NOTICES', notice: view }
+  if (view === 'NOTIFY') return { tab: 'SETTINGS', page: 'NOTICES', notice: 'MEMBER_ALERTS' }
+  if (NOTICE_PAGES.some((p) => p.id === view)) return { tab: 'SETTINGS', page: 'NOTICES', notice: view as NoticePage }
   if (view === 'HISTORY' || view === 'AUDIT' || view === 'CODES') return { tab: 'SETTINGS', page: 'HISTORY', history: view }
   if (SETTINGS_PAGES.some((p) => p.id === view)) return { tab: 'SETTINGS', page: view as SettingsPage }
   return { tab: 'SETTINGS', page: 'CONNECTION' }
@@ -215,7 +217,9 @@ export function LinePeoplePage() {
         : null
       : tab === 'SETTINGS'
         ? settingsPage === 'NOTICES'
-          ? noticePage
+          ? noticePage === 'SCHEDULE' || noticePage === 'OWNER_ALERTS'
+            ? noticePage
+            : null
           : DRAFT_SETTINGS.has(settingsPage)
             ? (settingsPage as LineSettingsView)
             : null
@@ -482,6 +486,8 @@ export function LinePeoplePage() {
           {tab === 'SETTINGS' && settingsPage === 'CONNECTION' && <LineConnectionPanel />}
           {tab === 'SETTINGS' && settingsPage === 'MENU' && <LineRichMenuSettings tabs={null} />}
           {tab === 'SETTINGS' && settingsPage === 'STAFF' && <LineMembersPanel tabs={null} />}
+          {tab === 'SETTINGS' && settingsPage === 'NOTICES' && noticePage === 'MEMBER_ALERTS' && <LineStaffAlertsPanel key="MEMBERS" group="MEMBERS" />}
+          {tab === 'SETTINGS' && settingsPage === 'NOTICES' && noticePage === 'STAFF_ALERTS' && <LineStaffAlertsPanel key="STAFF" group="STAFF" />}
           {tab === 'SETTINGS' && settingsPage === 'HISTORY' && historyPage === 'HISTORY' && <LineDeliveryLogPanel tabs={null} />}
           {tab === 'SETTINGS' && settingsPage === 'HISTORY' && historyPage === 'AUDIT' && <LineAuditPanel tabs={null} />}
           {tab === 'SETTINGS' && settingsPage === 'HISTORY' && historyPage === 'CODES' && <LineCodesPanel tabs={null} />}

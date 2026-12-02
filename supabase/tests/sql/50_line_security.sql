@@ -112,10 +112,10 @@ SELECT t.err('LINE-POL', 'unknown key refused', 'owner',
     $q$select public.settings_update('{"policies":{"line":{"secretToken":"x"}}}'::jsonb, 'test')$q$, 'INVALID_POLICY: line.secretToken');
 SELECT t.err('LINE-POL', 'template with a placeholder the key does not have refused', 'owner',
     $q$select public.settings_update('{"policies":{"line":{"templates":{"TEST":"hi {ชื่อลูกค้า}"}}}}'::jsonb, 'test')$q$, 'INVALID_POLICY: line.templates.TEST');
-SELECT t.err('LINE-POL', 'notify must be true/false per event type', 'owner',
-    $q$select public.settings_update('{"policies":{"line":{"notify":{"PAYMENT_DUE":"yes"}}}}'::jsonb, 'test')$q$, 'INVALID_POLICY: line.notify.PAYMENT_DUE');
+SELECT t.err('LINE-POL', 'the old shop-wide staff switches (notify) are gone (20261202120000)', 'owner',
+    $q$select public.settings_update('{"policies":{"line":{"notify":{"PAYMENT_DUE":true}}}}'::jsonb, 'test')$q$, 'INVALID_POLICY: line.notify unknown');
 SELECT t.ok('LINE-POL', 'a valid LINE policy saves', 'owner',
-    $q$select public.settings_update('{"policies":{"line":{"linkMaxFailures":5,"notify":{"PAYMENT_DUE":true},"templates":{"TEST":"ทดสอบ {ชื่อร้าน}"}}}}'::jsonb, 'test')$q$);
+    $q$select public.settings_update('{"policies":{"line":{"linkMaxFailures":5,"templates":{"TEST":"ทดสอบ {ชื่อร้าน}"}}}}'::jsonb, 'test')$q$);
 SELECT t.ok('LINE-POL', 'other Settings sections still save (line unchanged, not re-checked)', 'owner',
     $q$select public.settings_update('{"policies":{"allow_overpayment":false}}'::jsonb, 'test')$q$);
 

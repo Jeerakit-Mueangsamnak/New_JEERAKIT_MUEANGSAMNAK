@@ -1,0 +1,271 @@
+'use client'
+
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { BellRing, ToggleLeft, ToggleRight } from 'lucide-react'
+import { ActionButton, TABLE_TOOLBAR_CLASSES } from '@/components/common/ActionButton'
+import { CustomSelect } from '@/components/common/CustomSelect'
+import { useConfirm } from '@/components/common/ConfirmDialogProvider'
+import { useToast } from '@/components/common/Toast'
+import { listLineAlertPeople, saveLineAlertPrefs, type LineAlertPerson } from '@/app/actions/line'
+import {
+  LINE_ALERT_KEYS,
+  LINE_ALERT_SECTIONS,
+  LINE_REMINDER_RULES,
+  type LineAlertGroup,
+  type LineAlertKey,
+  type LineAlertPrefs,
+  type LineReminderRuleKey,
+  type LineReminderRuleSetting,
+} from '@/lib/line/config'
+import { renderTemplate } from '@/lib/line/templates'
+import { useSystemSettings } from '@/lib/contexts/SystemSettingsContext'
+import { CardSaveButtons } from '@/features/settings/components/SettingsCards'
+import { LineChatPreview } from '@/features/settings/components/LineChatPreview'
+import { LineEditorLayout } from '@/features/settings/components/LineEditorLayout'
+import { LineRuleFields } from '@/features/settings/components/LineSchedulePanel'
+import { SettingsRow, SettingsRowsCard, SettingsSwitch } from '@/features/settings/components/SettingsRows'
+import { SETTINGS_HELPER } from '@/features/settings/components/settings-ui'
+import { useLeaveGuard } from '@/features/settings/hooks/useLeaveGuard'
+
+/**
+ * การแจ้งเตือน › พนักงานในระบบ / พนักงานนอกระบบ (owner 2026-12-02, migration 20261202120000): pick one linked person,
+ * switch each LINE notice on or off for that person (due dates with their own lead time / repeat), เปิดทั้งหมด /
+ * ปิดทั้งหมด, คัดลอกจากคนอื่น, then บันทึก. A person nobody set up gets nothing (only the jobs sent to them).
+ */
+
+/** Sample line per notice, for the chat preview only (never real data). */
+const SAMPLE: Record<LineAlertKey, string> = {
+  RENTAL_DUE_SOON: 'บิล BR-0142 คุณสมหญิง · กำหนดคืน 12 ต.ค. 2569 10:00 · ยอดค้าง 1,500 บาท',
+  RENTAL_DUE_TODAY: 'บิล BR-0142 คุณสมหญิง · กำหนดคืน 12 ต.ค. 2569 10:00 · ยอดค้าง 0 บาท',
+  RENTAL_OVERDUE: 'บิล BR-0131 คุณวิภา · กำหนดคืน 10 ต.ค. 2569 10:00 · ยอดค้าง 800 บาท',
+  PAYMENT_DUE: 'บิล BR-0127 คุณกานดา · ครบกำหนดชำระ 12 ต.ค. 2569 · ยอดค้าง 2,300 บาท',
+  APPOINTMENT_DUE: 'ส่งชุดโต๊ะ คุณกานดา · 12 ต.ค. 2569 10:00',
+  DELIVERY_DUE: 'ถึงวันส่งของ: BR-0139 · กำหนดส่ง 2569-10-12 10:00 · 3 รายการ',
+  LINE_PAY_TAP: 'สมหญิง ใจดี · บิล BR-0142 · ยอดค้าง 1,500.00 บาท',
+  LINE_SLIP: 'สมหญิง ใจดี · บิล BR-0142 · ยอด 1,500.00 บาท',
+  LINE_RETURN_REQUEST: 'สมหญิง ใจดี · บิล BR-0142',
+  LINE_REGISTER_PENDING: 'ชื่อที่แจ้ง สมชาย ใจดี · LINE Somchai',
+  LINE_FRIEND_NEW: 'ชื่อโปรไฟล์ Somchai · ยังไม่ได้ยืนยันว่าเป็นใคร',
+  JOB_STEP: 'ถึงหน้างานแล้ว: ส่งชุดโต๊ะ · พนักงาน ชาย กด "ถึงหน้างานแล้ว" ทาง LINE',
+  JOB_ACCEPT_LATE: 'พนักงานยังไม่รับงาน: ส่งชุดโต๊ะ · พนักงาน ชาย',
+  LOW_STOCK: 'สินค้าใกล้หมด: FM-040 แบบคาน 40x1.00 · คงเหลือ 2 (จุดเตือน 5)',
+}
+
+const isRule = (key: LineAlertKey): key is LineReminderRuleKey => LINE_REMINDER_RULES.some((r) => r.key === key)
+
+/** Equal switches (a missing key = off; lead / repeat count only while on). */
+function samePrefs(a: LineAlertPrefs, b: LineAlertPrefs): boolean {
+  return LINE_ALERT_KEYS.every((k) => {
+    const x = a[k] ?? {}
+    const y = b[k] ?? {}
+    if ((x.enabled === true) !== (y.enabled === true)) return false
+    return x.enabled !== true || (x.leadMinutes === y.leadMinutes && x.repeatDays === y.repeatDays)
+  })
+}
+
+export function LineStaffAlertsPanel({ group }: { group: LineAlertGroup }) {
+  const { showToast } = useToast()
+  const confirm = useConfirm()
+  const { settings } = useSystemSettings()
+  const [people, setPeople] = useState<LineAlertPerson[] | null>(null)
+  const [loadError, setLoadError] = useState<string | null>(null)
+  const [personId, setPersonId] = useState('')
+  const [draft, setDraft] = useState<LineAlertPrefs>({})
+  const [saving, setSaving] = useState(false)
+  const [focus, setFocus] = useState<LineAlertKey>(LINE_ALERT_KEYS[0])
+
+  const personRef = useRef(personId)
+  personRef.current = personId
+  const person = people?.find((p) => p.id === personId) ?? null
+  const dirty = !!person && !samePrefs(draft, person.alerts)
+  useLeaveGuard(dirty)
+
+  const load = useCallback(async () => {
+    setLoadError(null)
+    const r = await listLineAlertPeople(group)
+    if (!r.success || !r.data) {
+      setLoadError(r.error ?? 'โหลดรายชื่อไม่สำเร็จ')
+      return
+    }
+    const list = r.data
+    const keep = list.find((p) => p.id === personRef.current) ?? list[0]
+    setPeople(list)
+    setPersonId(keep?.id ?? '')
+    setDraft(keep ? { ...keep.alerts } : {})
+  }, [group])
+  useEffect(() => {
+    void load()
+  }, [load])
+
+  const pick = async (id: string) => {
+    if (id === personId) return
+    if (dirty && !(await confirm({ title: 'ยังไม่ได้บันทึก', message: `ทิ้งการแก้ไขของ ${person?.name ?? ''} แล้วเปิดคนใหม่`, confirmLabel: 'ทิ้งการแก้ไข', danger: true }))) return
+    const next = people?.find((p) => p.id === id)
+    setPersonId(id)
+    setDraft(next ? { ...next.alerts } : {})
+  }
+
+  const setRule = (key: LineAlertKey, patch: Partial<LineReminderRuleSetting>) =>
+    setDraft((d) => {
+      const rule: LineReminderRuleSetting = { ...(d[key] ?? {}), ...patch }
+      delete rule.daysBefore
+      return { ...d, [key]: rule }
+    })
+  const setAll = (on: boolean) =>
+    setDraft((d) => Object.fromEntries(LINE_ALERT_KEYS.map((k) => [k, { ...(d[k] ?? {}), enabled: on }])) as LineAlertPrefs)
+  const copyFrom = (id: string) => {
+    const from = people?.find((p) => p.id === id)
+    if (!from) return
+    setDraft({ ...from.alerts })
+    showToast('คัดลอกแล้ว', `ใช้การตั้งค่าของ ${from.name} กดบันทึกเพื่อใช้กับ ${person?.name ?? ''}`, 'SUCCESS')
+  }
+
+  const save = async () => {
+    if (!person) return
+    setSaving(true)
+    try {
+      const r = await saveLineAlertPrefs(group, person.id, draft)
+      if (!r.success || !r.data) {
+        showToast('บันทึกไม่สำเร็จ', r.error ?? 'เกิดข้อผิดพลาด', 'ERROR')
+        return
+      }
+      const saved = r.data
+      setPeople((list) => list?.map((p) => (p.id === person.id ? { ...p, alerts: saved } : p)) ?? list)
+      setDraft({ ...saved })
+      showToast('บันทึกแล้ว', `บันทึกการแจ้งเตือนของ ${person.name} เรียบร้อย`, 'SUCCESS')
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  const options = useMemo(
+    () => (people ?? []).map((p) => ({ value: p.id, label: p.name, sublabel: [p.code, p.line_name ? `LINE ${p.line_name}` : ''].filter(Boolean).join(' · ') })),
+    [people],
+  )
+  const shopName = settings.business.businessName.trim() || 'ร้านของคุณ'
+  const focusItem = LINE_ALERT_SECTIONS.flatMap((s) => s.items).find((i) => i.key === focus)
+  const focusLabel = (group === 'STAFF' && focusItem?.staffLabel) || focusItem?.label || ''
+  const focusOn = draft[focus]?.enabled === true
+
+  const body = (() => {
+    if (loadError)
+      return (
+        <div className="py-10 flex flex-col items-center gap-2 text-xs text-red-600 dark:text-red-400">
+          <span>{loadError}</span>
+          <ActionButton variant="neutral" onClick={() => void load()}>
+            ลองใหม่
+          </ActionButton>
+        </div>
+      )
+    if (!people) return <div className="py-10 text-center text-xs text-slate-500 dark:text-slate-400">กำลังโหลด…</div>
+    if (!person)
+      return (
+        <div className="py-10 text-center text-xs text-slate-500 dark:text-slate-400">
+          {group === 'MEMBERS' ? 'ยังไม่มีพนักงานในระบบที่ผูก LINE' : 'ยังไม่มีพนักงานนอกระบบที่ผูก LINE'}
+        </div>
+      )
+    return (
+      <>
+        {LINE_ALERT_SECTIONS.map((section, i) => (
+          <SettingsRowsCard
+            key={section.title}
+            title={section.title}
+            icon={i === 0 ? BellRing : undefined}
+            footer={
+              i === LINE_ALERT_SECTIONS.length - 1 ? (
+                <CardSaveButtons label="บันทึกการแจ้งเตือน" dirty={dirty} saving={saving} onSave={() => void save()} onCancel={() => setDraft({ ...person.alerts })} />
+              ) : undefined
+            }
+          >
+            {i === 0 && group === 'STAFF' && (
+              <SettingsRow label="งานที่สั่งให้">
+                <span className={SETTINGS_HELPER}>ได้รับเสมอ</span>
+              </SettingsRow>
+            )}
+            {section.items.map((item) => {
+              const label = (group === 'STAFF' && item.staffLabel) || item.label
+              const s = draft[item.key] ?? {}
+              const on = s.enabled === true
+              return (
+                <SettingsRow key={item.key} label={label} active={focus === item.key} onMouseEnter={() => setFocus(item.key)}>
+                  {isRule(item.key) && (
+                    <LineRuleFields
+                      idPrefix={`line-alert-${item.key}`}
+                      ruleKey={item.key}
+                      setting={s}
+                      disabled={!on}
+                      onChange={(patch) => setRule(item.key, patch)}
+                    />
+                  )}
+                  <SettingsSwitch
+                    label={label}
+                    checked={on}
+                    onFocus={() => setFocus(item.key)}
+                    onChange={(enabled) => {
+                      setFocus(item.key)
+                      setRule(item.key, { enabled })
+                    }}
+                  />
+                </SettingsRow>
+              )
+            })}
+          </SettingsRowsCard>
+        ))}
+      </>
+    )
+  })()
+
+  return (
+    <div className="flex-1 min-h-0 flex flex-col">
+      <div className={`${TABLE_TOOLBAR_CLASSES} flex flex-wrap items-center`}>
+        <CustomSelect
+          value={personId}
+          ariaLabel="เลือกพนักงาน"
+          placeholder="เลือกพนักงาน"
+          searchable
+          disabled={!people || people.length === 0}
+          emptyText="ไม่พบรายชื่อ"
+          onChange={(v) => void pick(String(v))}
+          options={options}
+          className="w-64"
+        />
+        <ActionButton variant="neutral" icon={<ToggleRight />} disabled={!person} onClick={() => setAll(true)}>
+          เปิดทั้งหมด
+        </ActionButton>
+        <ActionButton variant="neutral" icon={<ToggleLeft />} disabled={!person} onClick={() => setAll(false)}>
+          ปิดทั้งหมด
+        </ActionButton>
+        <CustomSelect
+          value=""
+          ariaLabel="คัดลอกการตั้งค่าจาก"
+          placeholder="คัดลอกจาก…"
+          searchable
+          disabled={!person || options.length < 2}
+          emptyText="ไม่พบรายชื่อ"
+          onChange={(v) => copyFrom(String(v))}
+          options={options.filter((o) => o.value !== personId)}
+          className="w-56"
+        />
+      </div>
+      <LineEditorLayout
+        preview={
+          <LineChatPreview
+            shopName={shopName}
+            caption={
+              <>
+                <b className="text-slate-800 dark:text-slate-200">{person ? `${person.name} จะเห็นแบบนี้` : 'พนักงานจะเห็นแบบนี้'}</b> เมื่อมีแจ้งเตือน &quot;{focusLabel}&quot;
+              </>
+            }
+            bubbles={[
+              focusOn
+                ? { from: 'shop', text: renderTemplate('STAFF_NOTICE', { หัวข้อ: focusLabel, รายละเอียด: SAMPLE[focus] }, settings.line.templates) }
+                : { from: 'shop', text: 'ปิดอยู่ แจ้งเตือนนี้จะไม่ส่งเข้า LINE', empty: true },
+            ]}
+          />
+        }
+      >
+        {body}
+      </LineEditorLayout>
+    </div>
+  )
+}

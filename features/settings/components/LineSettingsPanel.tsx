@@ -25,11 +25,10 @@ import {
 } from '@/lib/line/templates'
 import {
   LINE_EDITABLE_TEMPLATES,
-  LINE_NOTIFY_EVENTS,
+  LINE_OWNER_ALERTS,
   LINE_NUMBER_OPTIONS, LINE_ABUSE_NUMBER_KEYS,
   LINE_REGISTER_FIELDS,
   LINE_REGISTER_FIELD_LABELS,
-  type LineNotifyEventType,
   type LineTemplateCategory,
   type LineTemplateSection,
 } from '@/lib/line/config'
@@ -37,9 +36,8 @@ import { NumericInput } from '@/components/common/NumericInput'
 import type { SystemConfig } from '@/features/settings/services/settings-storage'
 import { ActionButton, COMMAND_BUTTON_SIZE_CLASSES } from '@/components/common/ActionButton'
 import { LineChatPreview, type LineChatBubble } from '@/features/settings/components/LineChatPreview'
-import { LineReminderRulesCard, LineSchedulePanel } from '@/features/settings/components/LineSchedulePanel'
+import { LineSchedulePanel } from '@/features/settings/components/LineSchedulePanel'
 import { LineCatalogSettings } from '@/features/settings/components/line/LineCatalogSettings'
-import { LineSlipCheckSettings } from '@/features/settings/components/line/LineSlipCheckSettings'
 import { LineFormsRow } from '@/features/settings/components/LineFormsCard'
 import { LineBlockTitle, LineEditorLayout, LineTemplateCard } from '@/features/settings/components/LineEditorLayout'
 import { SETTINGS_ROW_INPUT, SETTINGS_ROW_NUMBER, SettingsRow, SettingsRowsCard, SettingsSwitch } from '@/features/settings/components/SettingsRows'
@@ -49,23 +47,21 @@ import { SETTINGS_ROW_INPUT, SETTINGS_ROW_NUMBER, SettingsRow, SettingsRowsCard,
  * - LineConnectionPanel (ตั้งค่า › เชื่อมต่อ LINE): Channel Secret / Access Token saved straight to Vault by its own
  *   buttons, never shown back; the Webhook URL; the ฟอร์มใน LINE link.
  * - LineSettingsPanel: the policies.line pages held by LineSettingsWorkspace's draft, saved one page at a time:
- *   แจ้งพนักงาน (NOTIFY), ข้อความอัตโนมัติ (TEMPLATES, under ข้อความ), เตือนลูกค้า (SCHEDULE).
+ *   ข้อความอัตโนมัติ (TEMPLATES, under ข้อความ), เตือนลูกค้า (SCHEDULE), แจ้งเตือนเจ้าของ (OWNER_ALERTS).
  * Every list on these screens comes from lib/line/config.ts.
  */
 
-export { LINE_NOTIFY_EVENTS, LINE_EDITABLE_TEMPLATES } from '@/lib/line/config'
+export { LINE_EDITABLE_TEMPLATES } from '@/lib/line/config'
 
 /** The LINE pages that edit the settings draft (each saved on its own). */
-export type LineSettingsView = 'NOTIFY' | 'TEMPLATES' | 'SCHEDULE' | 'FRIEND' | 'REGISTER' | 'CATALOG' | 'SLIPCHECK' | 'OWNER_ALERTS'
+export type LineSettingsView = 'TEMPLATES' | 'SCHEDULE' | 'FRIEND' | 'REGISTER' | 'CATALOG' | 'OWNER_ALERTS'
 export const LINE_SETTINGS_VIEWS: ReadonlyArray<{ id: LineSettingsView; label: string }> = [
   { id: 'TEMPLATES', label: 'แก้ไขข้อความ' },
-  { id: 'NOTIFY', label: 'แจ้งเตือนพนักงาน' },
   { id: 'SCHEDULE', label: 'แจ้งเตือนลูกค้า' },
   { id: 'OWNER_ALERTS', label: 'แจ้งเตือนเจ้าของ' },
   { id: 'FRIEND', label: 'การเพิ่มเพื่อน' },
   { id: 'REGISTER', label: 'การลงทะเบียน' },
   { id: 'CATALOG', label: 'รายการสินค้า' },
-  { id: 'SLIPCHECK', label: 'ตั้งค่าตรวจสลิป' },
 ]
 
 /** Sample values for the chat preview only (never real data). */
@@ -95,18 +91,6 @@ const SAMPLE_VARS: Record<string, string> = {
   บิลใหม่: '3',
   ยอดค้างรวม: '12,500.00',
   ชื่อพนักงาน: 'สมชาย',
-}
-
-/** Sample line per staff notice type, for the preview of แจ้งพนักงาน. */
-const NOTICE_SAMPLE: Record<LineNotifyEventType, string> = {
-  APPOINTMENT_DUE: 'พรุ่งนี้ 10:00 คุณกานดา ลองชุด 3 รายการ',
-  DELIVERY_DUE: 'ส่งของบิล BR-0139 ภายในวันนี้',
-  RENTAL_DUE_SOON: 'บิล BR-0142 คุณสมหญิง ครบกำหนดคืนพรุ่งนี้',
-  RENTAL_OVERDUE: 'บิล BR-0131 คุณวิภา เลยกำหนด 2 วัน',
-  PAYMENT_DUE: 'บิล BR-0127 ยอดค้าง 2,300 บาท ครบกำหนดพรุ่งนี้',
-  LOW_STOCK: 'ผ้าคลุมไหล่สีครีม เหลือ 2 ชิ้น',
-  JOB_STEP: 'พนักงานชาย: ถึงหน้างานแล้ว (งานส่งของคุณวิภา)',
-  JOB_ACCEPT_LATE: 'พนักงานชาย ยังไม่กดรับงานส่งของคุณวิภา',
 }
 
 const PLACEHOLDER = /\{([^{}]+)\}/g
@@ -327,7 +311,7 @@ interface LineSettingsPanelProps {
   config: SystemConfig
   setConfig: Dispatch<SetStateAction<SystemConfig>>
   view: LineSettingsView
-  /** The pages made of one card (แจ้งพนักงาน, การเพิ่มเพื่อน, การลงทะเบียน): the page save buttons, in the last row of the card */
+  /** The pages made of one card (การเพิ่มเพื่อน, การลงทะเบียน, แจ้งเตือนเจ้าของ): the page save buttons, in the last row of the card */
   footer?: ReactNode
   /** แก้ไขข้อความ: which of the four groups of texts is open (all of them when left out) */
   templateCategory?: LineTemplateCategory
@@ -336,7 +320,6 @@ interface LineSettingsPanelProps {
 }
 
 export function LineSettingsPanel({ config, setConfig, view, footer, templateCategory, templateSection }: LineSettingsPanelProps) {
-  const [focusEvent, setFocusEvent] = useState<LineNotifyEventType>(LINE_NOTIFY_EVENTS[0].type)
   const templateList = LINE_EDITABLE_TEMPLATES.filter(
     (t) => (!templateCategory || t.category === templateCategory) && (!templateSection || t.section === templateSection),
   )
@@ -346,8 +329,6 @@ export function LineSettingsPanel({ config, setConfig, view, footer, templateCat
   const setLine = (patch: Partial<SystemConfig['line']>) => setConfig((c) => ({ ...c, line: { ...c.line, ...patch } }))
   const shopName = config.business.businessName.trim() || 'ร้านของคุณ'
   const vars = { ...SAMPLE_VARS, ชื่อร้าน: shopName }
-  const onCount = LINE_NOTIFY_EVENTS.filter((ev) => line.notify[ev.type] === true).length
-  const focusLabel = LINE_NOTIFY_EVENTS.find((e) => e.type === focusEvent)?.label ?? ''
 
   const tpl = templateList.find((t) => t.key === tplKey) ?? templateList[0] ?? LINE_EDITABLE_TEMPLATES[0]
   const tplDraft = line.templates[tpl.key] ?? ''
@@ -393,7 +374,6 @@ export function LineSettingsPanel({ config, setConfig, view, footer, templateCat
   }
 
   if (view === 'CATALOG') return <LineCatalogSettings config={config} setConfig={setConfig} footer={footer} />
-  if (view === 'SLIPCHECK') return <LineSlipCheckSettings config={config} setConfig={setConfig} footer={footer} />
 
   const welcomeOn = line.friend.welcome !== false
   if (view === 'FRIEND') {
@@ -522,54 +502,6 @@ export function LineSettingsPanel({ config, setConfig, view, footer, templateCat
     )
   }
 
-  if (view === 'NOTIFY') {
-    return (
-      <LineEditorLayout
-        preview={
-          <LineChatPreview
-            shopName={shopName}
-            caption={
-              <>
-                <b className="text-slate-800 dark:text-slate-200">พนักงานจะเห็นแบบนี้</b> เมื่อมีแจ้งเตือน &quot;{focusLabel}&quot;
-              </>
-            }
-            bubbles={[
-              line.notify[focusEvent] === true
-                ? {
-                    from: 'shop',
-                    text: fill(effectiveText('STAFF_NOTICE', line.templates.STAFF_NOTICE), { หัวข้อ: focusLabel, รายละเอียด: NOTICE_SAMPLE[focusEvent] }),
-                  }
-                : { from: 'shop', text: 'ปิดอยู่ แจ้งเตือนนี้จะไม่ส่งเข้า LINE', empty: true },
-            ]}
-          />
-        }
-      >
-        {/* One card of rows, each notice with its switch on the right; save buttons in the card's last row
-            (owner 2026-11-17: reference "Connection logging" look) */}
-        <SettingsRowsCard title={`แจ้งพนักงานทาง LINE · เปิดอยู่ ${onCount} จาก ${LINE_NOTIFY_EVENTS.length}`} icon={BellRing} footer={footer}>
-          {LINE_NOTIFY_EVENTS.map((ev) => (
-            <SettingsRow key={ev.type} label={ev.label} active={focusEvent === ev.type} onMouseEnter={() => setFocusEvent(ev.type)}>
-              <SettingsSwitch
-                label={ev.label}
-                checked={line.notify[ev.type] === true}
-                onFocus={() => setFocusEvent(ev.type)}
-                onChange={(on) => {
-                  const notify = { ...line.notify }
-                  if (on) notify[ev.type] = true
-                  else delete notify[ev.type]
-                  setFocusEvent(ev.type)
-                  setLine({ notify })
-                }}
-              />
-            </SettingsRow>
-          ))}
-        </SettingsRowsCard>
-        {/* due dates to every linked staff member, with the lead time (owner 2026-11-26); saved by the same buttons */}
-        <LineReminderRulesCard config={config} setConfig={setConfig} policyKey="staffReminders" title="เตือนพนักงานก่อนครบกำหนด" />
-      </LineEditorLayout>
-    )
-  }
-
   // OWNER_ALERTS: the owner gets everything automatically (owner 2026-11-26: ข); one switch for all of it
   if (view === 'OWNER_ALERTS') {
     const ownerOn = (line.other.ownerAlerts as { enabled?: boolean } | undefined)?.enabled !== false
@@ -581,7 +513,7 @@ export function LineSettingsPanel({ config, setConfig, view, footer, templateCat
             caption={<b className="text-slate-800 dark:text-slate-200">เจ้าของจะเห็นแบบนี้</b>}
             bubbles={[
               ownerOn
-                ? { from: 'shop', text: fill(effectiveText('STAFF_NOTICE', line.templates.STAFF_NOTICE), { หัวข้อ: 'ใกล้ครบกำหนดคืน', รายละเอียด: NOTICE_SAMPLE.RENTAL_DUE_SOON }) }
+                ? { from: 'shop', text: fill(effectiveText('STAFF_NOTICE', line.templates.STAFF_NOTICE), { หัวข้อ: 'ใกล้ครบกำหนดคืน', รายละเอียด: 'บิล BR-0142 คุณสมหญิง ครบกำหนดคืนพรุ่งนี้' }) }
                 : { from: 'shop', text: 'ปิดอยู่ เจ้าของจะไม่ได้รับแจ้งเตือนทาง LINE', empty: true },
             ]}
           />
@@ -595,14 +527,9 @@ export function LineSettingsPanel({ config, setConfig, view, footer, templateCat
               onChange={(on) => setLine({ other: { ...line.other, ownerAlerts: { enabled: on } } })}
             />
           </SettingsRow>
-          {LINE_NOTIFY_EVENTS.map((ev) => (
-            <SettingsRow key={ev.type} label={ev.label}>
-              <span className={SETTINGS_HELPER}>{ownerOn ? 'ได้รับ' : 'ปิดอยู่'}</span>
-            </SettingsRow>
-          ))}
-          {['ลูกค้าแนบสลิป', 'ลูกค้าลงทะเบียนใหม่', 'ลูกค้าขอนัดส่งคืนสินค้า'].map((label) => (
-            <SettingsRow key={label} label={label}>
-              <span className={SETTINGS_HELPER}>ได้รับ</span>
+          {LINE_OWNER_ALERTS.map((a) => (
+            <SettingsRow key={a.label} label={a.label}>
+              <span className={SETTINGS_HELPER}>{a.always || ownerOn ? 'ได้รับ' : 'ปิดอยู่'}</span>
             </SettingsRow>
           ))}
           {/* the linked OWNER's LINE only; off until switched on (owner 2026-11-25) */}

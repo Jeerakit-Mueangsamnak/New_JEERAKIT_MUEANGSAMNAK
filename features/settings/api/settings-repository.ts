@@ -4,7 +4,6 @@ import { FORM_NOTE_LINES, FORM_SERVICE_LABELS } from '@/features/documents/utils
 import { parseLineCardDesigns } from '@/lib/line/bill-card-design'
 import { parseLineMessageTemplates } from '@/lib/line/message-templates'
 import { isTemplateKey, templateCardOf, type TemplateCard } from '@/lib/line/templates'
-import { parseSlipCheck } from '@/lib/line/slip-check'
 import { rpc } from '@/lib/db/rpc'
 import { readDeviceCache, writeDeviceCache, SETTINGS_ROW_CACHE_KEY as SETTINGS_ROW_KEY } from '@/lib/db/device-cache'
 import { setCachedPolicies, type Policies } from '@/lib/db/policies'
@@ -185,7 +184,7 @@ export function rowToConfig(row: StoreSettingsRow): SystemConfig {
   ) as unknown as NotificationSettings
 
   const reorder = num(pol.default_reorder_point) ?? num(legacy.productStock?.defaultMinimumStock)
-  const { notify: lineNotify, templates: lineTemplates, templateCards: lineCards, slipCheck: lineSlipCheck, friend: lineFriend, catalog: lineCatalog, register: lineRegister, ...lineOther } = obj(pol.line)
+  const { templates: lineTemplates, templateCards: lineCards, friend: lineFriend, catalog: lineCatalog, register: lineRegister, ...lineOther } = obj(pol.line)
 
   return {
     timezone: row.timezone || d.timezone,
@@ -217,7 +216,6 @@ export function rowToConfig(row: StoreSettingsRow): SystemConfig {
         .map(([id, lines]) => [id, (lines as unknown[]).slice(0, FORM_SERVICE_LABELS.length).map((t) => (typeof t === 'string' ? t : ''))])
     ),
     line: {
-      notify: Object.fromEntries(Object.entries(obj(lineNotify)).filter(([, on]) => on === true)) as Record<string, boolean>,
       templates: Object.fromEntries(Object.entries(obj(lineTemplates)).filter(([, t]) => typeof t === 'string')) as Record<string, string>,
       friend: pickBooleans(obj(lineFriend), ['welcome', 'notifyOwner']),
       catalog: pickBooleans(obj(lineCatalog), ['showPrice']),
@@ -228,10 +226,6 @@ export function rowToConfig(row: StoreSettingsRow): SystemConfig {
           .map((k) => [k, templateCardOf(k, lineCards)] as const)
           .filter(([, c]) => Object.keys(c).length > 0),
       ),
-      slipCheck: (() => {
-        const sc = parseSlipCheck(lineSlipCheck)
-        return lineSlipCheck === undefined ? {} : { enabled: sc.enabled, receiverNames: sc.receiverNames }
-      })(),
       other: lineOther,
     },
   }
@@ -368,7 +362,7 @@ export function sectionPatch(section: SettingsSection, cfg: SystemConfig): Recor
       }
     case 'line': {
       // policies.line is replaced as a whole by settings_update, so the keys this screen does
-      // not edit (link limits) go back unchanged. Only "on" types and non-empty texts are kept.
+      // not edit (link limits) go back unchanged. Only non-empty texts are kept.
       const l = cfg.line
       return {
         policies: {
@@ -377,16 +371,12 @@ export function sectionPatch(section: SettingsSection, cfg: SystemConfig): Recor
             ...(Object.keys(l.friend).length > 0 ? { friend: l.friend } : {}),
             ...(Object.keys(l.catalog).length > 0 ? { catalog: l.catalog } : {}),
             ...(Object.keys(serializeLineRegister(l.register)).length > 0 ? { register: serializeLineRegister(l.register) } : {}),
-            notify: Object.fromEntries(sortedEntries(l.notify).filter(([, on]) => on === true)),
             templates: Object.fromEntries(
               sortedEntries(l.templates)
                 .map(([k, t]) => [k, (t ?? '').trim()] as const)
                 .filter(([, t]) => t !== '')
             ),
             ...(serializeTemplateCards(l.templateCards) ? { templateCards: serializeTemplateCards(l.templateCards) } : {}),
-            ...(Object.keys(l.slipCheck).length > 0
-              ? { slipCheck: { enabled: l.slipCheck.enabled === true, receiverNames: (l.slipCheck.receiverNames ?? []).map((n) => n.trim()).filter(Boolean).slice(0, 5) } }
-              : {}),
           },
         },
       }

@@ -31,7 +31,7 @@ export interface CronStore {
   scanDue(): Promise<number>
   claimNotifications(limit: number): Promise<string[]>
   remindersDue(): Promise<ReminderRow[]>
-  /** Due dates to linked staff (policies.line.staffReminders) and the owner (everything), owner 2026-11-26 */
+  /** Due dates to each staff member by their own switches (20261202120000) and the owner (everything), owner 2026-11-26 */
   teamRemindersDue?(): Promise<TeamReminderRow[]>
   acceptOverdue(): Promise<Array<{ task_id: string; contact_id: string; title: string; dedupe_key: string }>>
   enqueueServer(input: {

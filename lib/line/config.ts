@@ -1,5 +1,4 @@
 import { type LineTemplateKey } from './templates'
-import type { SystemConfig } from '@/features/settings/services/settings-storage'
 
 /**
  * One source for every LINE option: the Settings screens render from these lists, the
@@ -7,18 +6,73 @@ import type { SystemConfig } from '@/features/settings/services/settings-storage
  * The database checks the same keys and ranges (_line_policy_check, migration 20261022090000).
  */
 
-/** In-app notice types (notifications.event_type) the OWNER may also send to staff LINE. */
-export type LineNotifyEventType = NonNullable<keyof SystemConfig['line']['notify']>
+/** The two staff pages of การแจ้งเตือน (owner 2026-12-02): app members with their own LINE / the staff list (EMP…). */
+export type LineAlertGroup = 'MEMBERS' | 'STAFF'
 
-export const LINE_NOTIFY_EVENTS: ReadonlyArray<{ type: LineNotifyEventType; label: string }> = [
-  { type: 'APPOINTMENT_DUE', label: 'นัดหมายใกล้ถึง' },
-  { type: 'DELIVERY_DUE', label: 'กำหนดส่งสินค้า' },
-  { type: 'RENTAL_DUE_SOON', label: 'ใกล้ครบกำหนดคืน' },
-  { type: 'RENTAL_OVERDUE', label: 'เลยกำหนดคืน' },
-  { type: 'PAYMENT_DUE', label: 'ใกล้ครบกำหนดชำระ' },
-  { type: 'LOW_STOCK', label: 'สินค้าใกล้หมด' },
-  { type: 'JOB_STEP', label: 'พนักงานอัปเดตงาน' },
-  { type: 'JOB_ACCEPT_LATE', label: 'พนักงานยังไม่รับงาน' },
+/** In-app notices (notifications.event_type) a staff member may also get on LINE (migration 20261202120000). */
+export type LineAlertEventKey =
+  | 'DELIVERY_DUE'
+  | 'LOW_STOCK'
+  | 'JOB_STEP'
+  | 'JOB_ACCEPT_LATE'
+  | 'LINE_PAY_TAP'
+  | 'LINE_SLIP'
+  | 'LINE_RETURN_REQUEST'
+  | 'LINE_REGISTER_PENDING'
+  | 'LINE_FRIEND_NEW'
+export type LineAlertKey = LineReminderRuleKey | LineAlertEventKey
+
+/** One person's switches: { KEY: { enabled, leadMinutes?, repeatDays? } }; a missing key = off. */
+export type LineAlertPrefs = Partial<Record<LineAlertKey, LineReminderRuleSetting>>
+
+/** Every notice a staff member can get on LINE, in the order of the page; due dates carry their own lead time. */
+export const LINE_ALERT_SECTIONS: ReadonlyArray<{ title: string; items: ReadonlyArray<{ key: LineAlertKey; label: string; staffLabel?: string }> }> = [
+  {
+    title: 'กำหนดวัน',
+    items: [
+      { key: 'RENTAL_DUE_SOON', label: 'ใกล้ครบกำหนดคืน' },
+      { key: 'RENTAL_DUE_TODAY', label: 'ครบกำหนดคืนวันนี้' },
+      { key: 'RENTAL_OVERDUE', label: 'เลยกำหนดคืน' },
+      { key: 'PAYMENT_DUE', label: 'ยอดค้างชำระ' },
+      { key: 'APPOINTMENT_DUE', label: 'นัดหมาย', staffLabel: 'นัดหมาย (งานของตัวเอง)' },
+      { key: 'DELIVERY_DUE', label: 'กำหนดส่งสินค้า' },
+    ],
+  },
+  {
+    title: 'ลูกค้าทาง LINE',
+    items: [
+      { key: 'LINE_PAY_TAP', label: 'ลูกค้ากดชำระเงิน' },
+      { key: 'LINE_SLIP', label: 'ลูกค้าแนบสลิป' },
+      { key: 'LINE_RETURN_REQUEST', label: 'ลูกค้าขอนัดส่งคืนสินค้า' },
+      { key: 'LINE_REGISTER_PENDING', label: 'ลูกค้าลงทะเบียนใหม่' },
+      { key: 'LINE_FRIEND_NEW', label: 'เพื่อนใหม่ใน LINE ร้าน' },
+    ],
+  },
+  {
+    title: 'งานและสินค้า',
+    items: [
+      { key: 'JOB_STEP', label: 'พนักงานอัปเดตงาน' },
+      { key: 'JOB_ACCEPT_LATE', label: 'พนักงานยังไม่รับงาน' },
+      { key: 'LOW_STOCK', label: 'สินค้าใกล้หมด' },
+    ],
+  },
+]
+export const LINE_ALERT_KEYS: readonly LineAlertKey[] = LINE_ALERT_SECTIONS.flatMap((s) => s.items.map((i) => i.key))
+
+/** What reaches the owner's LINE: the in-app notices of 20261202120000 while แจ้งเตือนเจ้าของ is on; slip and return request have their own message (always). */
+export const LINE_OWNER_ALERTS: ReadonlyArray<{ label: string; always?: true }> = [
+  { label: 'นัดหมายใกล้ถึง' },
+  { label: 'กำหนดส่งสินค้า' },
+  { label: 'ใกล้ครบกำหนดคืน' },
+  { label: 'เลยกำหนดคืน' },
+  { label: 'ใกล้ครบกำหนดชำระ' },
+  { label: 'สินค้าใกล้หมด' },
+  { label: 'พนักงานอัปเดตงาน' },
+  { label: 'พนักงานยังไม่รับงาน' },
+  { label: 'ลูกค้ากดชำระเงิน' },
+  { label: 'ลูกค้าลงทะเบียนใหม่' },
+  { label: 'ลูกค้าแนบสลิป', always: true },
+  { label: 'ลูกค้าขอนัดส่งคืนสินค้า', always: true },
 ]
 
 /** Who receives a text (Settings › LINE › ข้อความ shows it and the chat preview): customers, staff, the owner only (owner 2026-11-29). */
@@ -247,3 +301,17 @@ export const LINE_SCHEDULE_NUMBER_KEYS: readonly LineNumberOptionKey[] = ['remin
 /** Who an invite link is for. */
 /** STAFF = an app member, TEAM = a staff member of the shop's list (no app account, owner 2026-11-29) */
 export type LineInviteKind = 'STAFF' | 'TEAM' | 'CUSTOMER'
+
+/** The same check as the database (_line_alert_prefs_check): known keys, on/off, lead time / repeat where the rule has one. */
+export function validLineAlertPrefs(alerts: unknown): alerts is LineAlertPrefs {
+  if (typeof alerts !== 'object' || alerts === null || Array.isArray(alerts)) return false
+  return Object.entries(alerts).every(([key, v]) => {
+    if (!(LINE_ALERT_KEYS as readonly string[]).includes(key) || typeof v !== 'object' || v === null || Array.isArray(v)) return false
+    const fields = LINE_REMINDER_RULES.find((r) => r.key === key)?.fields ?? []
+    return Object.entries(v).every(([f, x]) => {
+      if (f === 'enabled') return typeof x === 'boolean'
+      const field = fields.find((ff) => ff.key === f && f !== 'daysBefore')
+      return !!field && typeof x === 'number' && Number.isInteger(x) && x >= field.min && x <= field.max
+    })
+  })
+}

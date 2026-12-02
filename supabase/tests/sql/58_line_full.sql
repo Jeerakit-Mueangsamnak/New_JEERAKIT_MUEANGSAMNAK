@@ -64,7 +64,6 @@ END;
 $$;
 UPDATE public.store_settings
    SET policies = jsonb_set(COALESCE(policies, '{}'::jsonb), '{line}', jsonb_build_object(
-       'notify', jsonb_build_object('APPOINTMENT_DUE', true),
        'reminderHour', 0,
        'reminders', jsonb_build_object('APPOINTMENT_DUE', jsonb_build_object('enabled', true, 'daysBefore', 2)),
        'customerStages', jsonb_build_object('ACCEPT', true),
@@ -76,14 +75,19 @@ SELECT t.check('LF-POLICY', 'schedule, stages and timeout are saved', public._li
 UPDATE public.notifications SET line_fanout_at = now() WHERE line_fanout_at IS NULL;
 SELECT public._notify('LF-N1', 'APPOINTMENT_DUE', 'INFO', t.u('cashier'), NULL, 'APPOINTMENT', gen_random_uuid(), 'นัด', 'พรุ่งนี้');
 SELECT public._notify('LF-N2', 'LOW_STOCK', 'INFO', t.u('cashier'), NULL, 'PRODUCT', gen_random_uuid(), 'สต็อก', 'ต่ำ');
-SELECT t.set('lf_claim', (SELECT array_agg(notification_id)::text FROM public.line_notifications_claim(50)));
-SELECT t.check('LF-NOTICE', 'only switched-on event types are handed to LINE',
-    t.v('lf_claim')::uuid[] = ARRAY[(SELECT id FROM public.notifications WHERE event_key = 'LF-N1')], t.v('lf_claim'));
+SELECT public._notify('LF-N3', 'LINE_LINKED', 'INFO', t.u('cashier'), NULL, 'LINE_CONTACT', gen_random_uuid(), 'ผูก', 'แล้ว');
+SELECT t.set('lf_claim', (SELECT array_agg(notification_id ORDER BY notification_id)::text FROM public.line_notifications_claim(50)));
+SELECT t.check('LF-NOTICE', 'only notice types someone may get on LINE are handed over (20261202120000)',
+    t.v('lf_claim')::uuid[] = (SELECT array_agg(id ORDER BY id) FROM public.notifications WHERE event_key IN ('LF-N1', 'LF-N2')), t.v('lf_claim'));
 SELECT t.check('LF-NOTICE', 'every claimed notice is marked, so nothing is claimed twice',
     NOT EXISTS (SELECT 1 FROM public.line_notifications_claim(50))
-    AND (SELECT line_fanout_at IS NOT NULL FROM public.notifications WHERE event_key = 'LF-N2'));
-SELECT t.check('LF-NOTICE', 'the linked cashier is a recipient',
-    EXISTS (SELECT 1 FROM public.line_notification_recipients((SELECT id FROM public.notifications WHERE event_key = 'LF-N1'))));
+    AND (SELECT line_fanout_at IS NOT NULL FROM public.notifications WHERE event_key = 'LF-N3'));
+SELECT t.check('LF-NOTICE', 'the linked cashier gets nothing until their own switch is on',
+    NOT EXISTS (SELECT 1 FROM public.line_notification_recipients((SELECT id FROM public.notifications WHERE event_key = 'LF-N2'))));
+INSERT INTO public.line_alert_prefs (profile_id, alerts) VALUES (t.u('cashier'), '{"LOW_STOCK": {"enabled": true}}');
+SELECT t.check('LF-NOTICE', 'switched on for the cashier: the cashier is a recipient',
+    EXISTS (SELECT 1 FROM public.line_notification_recipients((SELECT id FROM public.notifications WHERE event_key = 'LF-N2'))));
+DELETE FROM public.line_alert_prefs WHERE profile_id = t.u('cashier');
 
 -- ---------------------------------------------------------------- customer reminders
 SELECT t.set('lf_apt', (t.ok('LF-REMIND', 'owner books the customer for tomorrow', 'owner', format($q$select public.appointment_save(NULL,

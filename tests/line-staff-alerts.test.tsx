@@ -1,0 +1,129 @@
+// @vitest-environment jsdom
+import React from 'react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { validLineAlertPrefs } from '@/lib/line/config'
+
+/**
+ * การแจ้งเตือน › พนักงานในระบบ / พนักงานนอกระบบ (owner 2026-12-02): pick one person, switch each LINE notice for that
+ * person (due dates with their own lead time), เปิดทั้งหมด / ปิดทั้งหมด / คัดลอกจาก, save one person at a time.
+ */
+
+const A = '11111111-2222-4333-8444-0000000000a1'
+const B = '11111111-2222-4333-8444-0000000000b2'
+
+const m = vi.hoisted(() => ({
+  list: vi.fn(),
+  save: vi.fn(),
+  toast: vi.fn(),
+  confirm: vi.fn(),
+}))
+
+vi.mock('@/app/actions/line', () => ({ listLineAlertPeople: m.list, saveLineAlertPrefs: m.save }))
+vi.mock('@/lib/contexts/SystemSettingsContext', () => ({
+  useSystemSettings: () => ({ settings: { business: { businessName: 'ร้านทดสอบ' }, line: { templates: {} } } }),
+}))
+vi.mock('@/components/common/Toast', () => ({ useToast: () => ({ showToast: m.toast }) }))
+vi.mock('@/components/common/ConfirmDialogProvider', () => ({ useConfirm: () => m.confirm }))
+
+import { LineStaffAlertsPanel } from '@/features/settings/components/line/LineStaffAlertsPanel'
+
+const people = () => [
+  { id: A, code: 'EMP001', name: 'สมชาย', line_name: 'Somchai', alerts: {} },
+  { id: B, code: 'EMP002', name: 'สมหญิง', line_name: null, alerts: { LINE_SLIP: { enabled: true }, PAYMENT_DUE: { enabled: true, leadMinutes: 120 } } },
+]
+
+async function show(group: 'MEMBERS' | 'STAFF') {
+  await act(async () => {
+    render(<LineStaffAlertsPanel group={group} />)
+  })
+}
+const sw = (name: string) => screen.getByRole('switch', { name }) as HTMLInputElement
+const save = () => screen.getByRole('button', { name: 'บันทึกการแจ้งเตือน' }) as HTMLButtonElement
+
+beforeEach(() => {
+  vi.clearAllMocks()
+  m.list.mockResolvedValue({ success: true, data: people() })
+  m.save.mockImplementation(async (_g: string, _id: string, alerts: unknown) => ({ success: true, data: alerts }))
+  m.confirm.mockResolvedValue(true)
+})
+afterEach(cleanup)
+
+describe('การแจ้งเตือนพนักงาน: one person at a time', () => {
+  it('opens the first person with everything off; the staff list also shows jobs as always on', async () => {
+    await show('STAFF')
+    expect(m.list).toHaveBeenCalledWith('STAFF')
+    expect(sw('ลูกค้าแนบสลิป').checked).toBe(false)
+    expect(sw('นัดหมาย (งานของตัวเอง)').checked).toBe(false)
+    expect(screen.getByText('งานที่สั่งให้')).toBeTruthy()
+    expect(screen.getByText('ได้รับเสมอ')).toBeTruthy()
+    expect(save().disabled).toBe(true)
+  })
+
+  it('switching on and saving sends only that person, with what the database accepts', async () => {
+    await show('MEMBERS')
+    expect(screen.queryByText('งานที่สั่งให้')).toBeNull()
+    await act(async () => {
+      fireEvent.click(sw('ลูกค้ากดชำระเงิน'))
+    })
+    expect(save().disabled).toBe(false)
+    await act(async () => {
+      fireEvent.click(save())
+    })
+    expect(m.save).toHaveBeenCalledWith('MEMBERS', A, { LINE_PAY_TAP: { enabled: true } })
+    expect(validLineAlertPrefs(m.save.mock.calls[0][2])).toBe(true)
+    expect(save().disabled).toBe(true)
+    expect(m.toast).toHaveBeenCalledWith('บันทึกแล้ว', expect.stringContaining('สมชาย'), 'SUCCESS')
+  })
+
+  it('เปิดทั้งหมด turns every notice on; ปิดทั้งหมด turns them off again', async () => {
+    await show('STAFF')
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'เปิดทั้งหมด' }))
+    })
+    expect(screen.getAllByRole('switch').every((s) => (s as HTMLInputElement).checked)).toBe(true)
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'ปิดทั้งหมด' }))
+    })
+    expect(screen.getAllByRole('switch').every((s) => !(s as HTMLInputElement).checked)).toBe(true)
+  })
+
+  it('a failed save keeps the change and says why', async () => {
+    m.save.mockResolvedValue({ success: false, error: 'ไม่พบพนักงานคนนี้ หรือถูกระงับแล้ว กรุณารีเฟรช' })
+    await show('STAFF')
+    await act(async () => {
+      fireEvent.click(sw('สินค้าใกล้หมด'))
+    })
+    await act(async () => {
+      fireEvent.click(save())
+    })
+    expect(m.toast).toHaveBeenCalledWith('บันทึกไม่สำเร็จ', 'ไม่พบพนักงานคนนี้ หรือถูกระงับแล้ว กรุณารีเฟรช', 'ERROR')
+    expect(sw('สินค้าใกล้หมด').checked).toBe(true)
+    expect(save().disabled).toBe(false)
+  })
+
+  it('nobody linked: says so; a load error offers ลองใหม่', async () => {
+    m.list.mockResolvedValueOnce({ success: true, data: [] })
+    await show('MEMBERS')
+    expect(screen.getByText('ยังไม่มีพนักงานในระบบที่ผูก LINE')).toBeTruthy()
+    cleanup()
+    m.list.mockResolvedValueOnce({ success: false, error: 'บัญชีนี้ไม่มีสิทธิ์ทำรายการนี้' })
+    await show('STAFF')
+    expect(screen.getByText('บัญชีนี้ไม่มีสิทธิ์ทำรายการนี้')).toBeTruthy()
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'ลองใหม่' }))
+    })
+    expect(sw('ลูกค้าแนบสลิป')).toBeTruthy()
+  })
+})
+
+describe('validLineAlertPrefs (same rules as the database)', () => {
+  it('accepts known notices with their own fields only', () => {
+    expect(validLineAlertPrefs({ PAYMENT_DUE: { enabled: true, leadMinutes: 120, repeatDays: 2 }, LOW_STOCK: { enabled: false } })).toBe(true)
+    expect(validLineAlertPrefs({ SECRET: { enabled: true } })).toBe(false)
+    expect(validLineAlertPrefs({ LOW_STOCK: { enabled: true, leadMinutes: 60 } })).toBe(false)
+    expect(validLineAlertPrefs({ PAYMENT_DUE: { enabled: true, leadMinutes: 3 } })).toBe(false)
+    expect(validLineAlertPrefs({ RENTAL_DUE_TODAY: { enabled: 'yes' } })).toBe(false)
+    expect(validLineAlertPrefs([])).toBe(false)
+  })
+})

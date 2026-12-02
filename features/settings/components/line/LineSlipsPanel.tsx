@@ -27,7 +27,6 @@ import {
 import { useAutoRefresh } from '@/features/settings/hooks/useAutoRefresh'
 import { PILL_TONE, thaiDateTime, type PillTone } from '@/features/settings/components/line/line-people-model'
 import { SETTINGS_INPUT, SETTINGS_LABEL } from '@/features/settings/components/settings-ui'
-import { SLIP_CHECK_REASON_LABEL, type SlipCheckReason } from '@/lib/line/slip-check'
 
 /**
  * สลิปรอตรวจ (owner 2026-11-25; 2026-11-28 one window): the slips on the left, the picked slip's picture on the right.
@@ -46,17 +45,6 @@ const STATE: Record<LineSlipStatus, { text: string; tone: PillTone }> = {
   PENDING: { text: 'รอตรวจ', tone: 'amber' },
   APPROVED: { text: 'อนุมัติแล้ว', tone: 'emerald' },
   REJECTED: { text: 'ไม่ผ่าน', tone: 'red' },
-}
-const CHECK: Record<'PASS' | 'FAIL' | 'ERROR', { text: string; tone: PillTone }> = {
-  PASS: { text: 'ตรวจผ่าน', tone: 'emerald' },
-  FAIL: { text: 'ตรวจไม่ผ่าน', tone: 'red' },
-  ERROR: { text: 'ตรวจไม่ได้', tone: 'slate' },
-}
-/** Why the automatic check failed, in Thai (the database adds "duplicate" on its own). */
-const checkReasons = (s: LineSlipRow): string[] => {
-  const reasons = new Set(s.check_detail?.reasons ?? [])
-  if (s.check_detail?.duplicate) reasons.add('DUPLICATE')
-  return [...reasons].map((r) => SLIP_CHECK_REASON_LABEL[r as SlipCheckReason] ?? r)
 }
 const money = (n: number | null | undefined) => Number(n || 0).toLocaleString('th-TH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 const TH = `px-2 ${DATA_TABLE_TH_CLASSES}`
@@ -98,11 +86,14 @@ export function LineSlipsPanel({ tabs, onChanged }: { tabs: ReactNode; onChanged
     setReason('')
     setBillId(slip.bill_id)
     setAmount(Math.min(slip.amount, slip.balance_due) || '')
-    getLineSlipImageUrl(slip.image_path).then((r) => {
-      if (!live) return
-      setImage({ id: slip.id, url: r.success ? (r.data ?? null) : null })
-      if (!r.success) showToast('เปิดรูปสลิปไม่สำเร็จ', r.error, 'ERROR')
-    })
+    // no picture yet: the customer only opened the pay form
+    if (slip.image_path) {
+      getLineSlipImageUrl(slip.image_path).then((r) => {
+        if (!live) return
+        setImage({ id: slip.id, url: r.success ? (r.data ?? null) : null })
+        if (!r.success) showToast('เปิดรูปสลิปไม่สำเร็จ', r.error, 'ERROR')
+      })
+    }
     if (slip.status === 'PENDING') {
       listLineSlipBills(slip.id).then((r) => {
         if (!live) return
@@ -200,6 +191,7 @@ export function LineSlipsPanel({ tabs, onChanged }: { tabs: ReactNode; onChanged
                     <td className="px-2 py-2 text-right tabular-nums font-bold">{money(s.approved_amount ?? s.amount)}</td>
                     <td className="pl-2 pr-3 py-2 text-center">
                       <span className={`${PILL} ${PILL_TONE[STATE[s.status].tone]}`}>{STATE[s.status].text}</span>
+                      {!s.image_path && <span className="block mt-0.5 text-[10px] text-amber-700 dark:text-amber-400">ยังไม่แนบสลิป</span>}
                     </td>
                   </tr>
                 ))}
@@ -213,18 +205,12 @@ export function LineSlipsPanel({ tabs, onChanged }: { tabs: ReactNode; onChanged
           <div className="flex-1 min-h-0 min-w-0 overflow-y-auto p-3 space-y-3" data-testid="line-slip-view">
             <p className="text-xs text-slate-700 dark:text-slate-300">
               {slip.customer_name || '-'}
-              {slip.line_name && <> · LINE {slip.line_name}</>} · ยอดในสลิป <b className="tabular-nums">{money(slip.amount)}</b> บาท
+              {slip.line_name && <> · LINE {slip.line_name}</>} · {slip.image_path ? 'ยอดในสลิป' : 'ยอดค้างตอนกดชำระ'} <b className="tabular-nums">{money(slip.amount)}</b> บาท
             </p>
-            {slip.check_status && (
-              <p className={`text-xs rounded-lg px-2.5 py-1.5 ${PILL_TONE[CHECK[slip.check_status].tone]}`} data-testid="slip-check-result">
-                <b>{CHECK[slip.check_status].text}</b>
-                {slip.check_detail?.amount_slip !== undefined && <> · ยอดที่ธนาคารยืนยัน {money(slip.check_detail.amount_slip)} บาท</>}
-                {slip.check_detail?.receiver && <> · ผู้รับ {slip.check_detail.receiver}</>}
-                {checkReasons(slip).length > 0 && <> · {checkReasons(slip).join(' · ')}</>}
-              </p>
-            )}
             <div className="rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-100 dark:bg-slate-900 min-h-40 grid place-items-center overflow-hidden">
-              {image?.id === slip.id && image.url ? (
+              {!slip.image_path ? (
+                <span className="text-xs font-bold text-amber-700 dark:text-amber-400" data-testid="slip-no-picture">ลูกค้ากดชำระเงิน ยังไม่แนบสลิป</span>
+              ) : image?.id === slip.id && image.url ? (
                 // eslint-disable-next-line @next/next/no-img-element -- a short signed link to a private slip picture
                 <img src={image.url} alt="รูปสลิป" className="max-h-[45vh] w-auto object-contain" />
               ) : (
