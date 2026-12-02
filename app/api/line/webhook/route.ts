@@ -1,4 +1,5 @@
 import { liffUrl } from '@/lib/line/liff-links'
+import { readImage } from '@/lib/line/image-ai'
 import { processOutbox } from '@/lib/line/outbox'
 import { createLineProvider, lineDeliveryMode } from '@/lib/line/provider'
 import { syncRichMenus } from '@/lib/line/rich-menu-sync'
@@ -64,6 +65,9 @@ export async function POST(request: Request): Promise<Response> {
       // chat menu by role: the LINE forms (when LIFF is set up) and the app pages the owner's buttons open
       payUrl: (billId) => liffUrl('pay', { bill: billId }),
       jobUrl: (taskId) => liffUrl('job', { task: taskId }),
+      // pictures in the chat (owner 2026-12-03): read by Gemini when GEMINI_API_KEY is set, else the chat asks
+      readImage: (image) => readImage(image),
+      financeUrl: (params) => liffUrl('finance', params),
       appUrl: (path) => {
         const site = (process.env.NEXT_PUBLIC_SITE_URL ?? '').trim().replace(/\/+$/, '')
         return /^https:\/\//.test(site) ? `${site}${path}` : null

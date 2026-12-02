@@ -46,6 +46,7 @@ const SAMPLE: Record<LineAlertKey, string> = {
   LINE_RETURN_REQUEST: 'สมหญิง ใจดี · บิล BR-0142',
   LINE_REGISTER_PENDING: 'ชื่อที่แจ้ง สมชาย ใจดี · LINE Somchai',
   LINE_FRIEND_NEW: 'ชื่อโปรไฟล์ Somchai · ยังไม่ได้ยืนยันว่าเป็นใคร',
+  LINE_IMAGE: 'สมชาย ใจดี · ยังไม่ได้ผูกเป็นลูกค้า',
   JOB_STEP: 'ถึงหน้างานแล้ว: ส่งชุดโต๊ะ · พนักงาน ชาย กด "ถึงหน้างานแล้ว" ทาง LINE',
   JOB_ACCEPT_LATE: 'พนักงานยังไม่รับงาน: ส่งชุดโต๊ะ · พนักงาน ชาย',
   LOW_STOCK: 'สินค้าใกล้หมด: FM-040 แบบคาน 40x1.00 · คงเหลือ 2 (จุดเตือน 5)',

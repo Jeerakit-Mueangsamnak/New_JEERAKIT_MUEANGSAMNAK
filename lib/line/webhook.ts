@@ -4,6 +4,8 @@ import { stageLabel } from '../work-order-stages'
 import { logger } from '../utils/logger'
 import { LINE_USER_ID_PATTERN, type LineMessage, type LineProvider } from './types'
 import { parseRegisterText } from './register'
+import { handleChatImage, handleChatImagePostback, parseImagePostback, type ChatImageStore } from './chat-images'
+import type { ImageReading } from './image-ai'
 import {
   categoriesMessages,
   contactReply,
@@ -82,7 +84,7 @@ export type SelfRegisterResult =
   | { result: 'LINKED_CUSTOMER'; name?: string; created?: boolean }
   | { result: 'PENDING' | 'PHONE_TAKEN' | 'DUPLICATE' | 'INVALID' | 'ALREADY_LINKED' | 'REJECTED' | 'RATE_LIMITED' | 'SUSPENDED'; duplicate?: boolean }
 
-export interface WebhookStore extends Partial<MenuStore> {
+export interface WebhookStore extends Partial<MenuStore>, Partial<ChatImageStore> {
   checkInteraction?(lineUserId: string, scope: LineInteractionScope, key: string): Promise<InteractionDecision>
   recordEvent(e: { eventId: string; lineUserId: string; kind: EventKind; text: string | null; lineMessageId: string | null; eventAt: Date }): Promise<RecordedEvent>
   consumeLinkCode(lineUserId: string, code: string): Promise<LinkResult>
@@ -150,6 +152,9 @@ export interface WebhookDeps {
   payUrl?: (billId: string) => string | null
   jobUrl?: (taskId: string) => string | null
   appUrl?: (path: string) => string | null
+  /** Pictures in the chat (owner 2026-12-03): the AI reading (none = the chat asks) and the LINE finance form, filled in */
+  readImage?: (image: { bytes: Uint8Array; contentType: string }) => Promise<ImageReading | null>
+  financeUrl?: (params: Record<string, string>) => string | null
 }
 
 export interface WebhookResponse {
@@ -171,6 +176,8 @@ export interface ParsedEvent {
   eventAt: Date
   /** follow.isUnblocked: the friend unblocked the OA (true) instead of adding it (false) */
   isUnblocked: boolean
+  /** several pictures sent at once: false for every picture but the last of the set */
+  imageSetLast?: boolean
 }
 
 /** Narrows an unknown value to a plain object without trusting its contents. */
@@ -197,6 +204,7 @@ export function parseEvent(raw: unknown): ParsedEvent | null {
   let text: string | null = null
   let lineMessageId: string | null = null
   let postbackData: string | null = null
+  let imageSetLast: boolean | undefined
   if (e.type === 'message') {
     const message = asObject(e.message)
     lineMessageId = asString(message?.id)
@@ -205,6 +213,8 @@ export function parseEvent(raw: unknown): ParsedEvent | null {
       text = message.text.slice(0, 5000)
     } else if (message?.type === 'image') {
       kind = 'IMAGE'
+      const set = asObject(message.imageSet)
+      if (set && typeof set.index === 'number' && typeof set.total === 'number') imageSetLast = set.index >= set.total
     }
   } else if (e.type === 'postback') {
     const data = asString(asObject(e.postback)?.data)
@@ -228,6 +238,7 @@ export function parseEvent(raw: unknown): ParsedEvent | null {
     replyToken: asString(e.replyToken),
     eventAt: new Date(e.timestamp),
     isUnblocked: e.type === 'follow' && asObject(e.follow)?.isUnblocked === true,
+    ...(imageSetLast === undefined ? {} : { imageSetLast }),
   }
 }
 
@@ -378,6 +389,15 @@ function createWebhookRepliers(deps: WebhookDeps): WebhookRepliers {
   return { reply, replyStep, replyMessages, render, progress }
 }
 
+const chatImageDeps = (deps: WebhookDeps) => ({
+  store: deps.store,
+  provider: deps.provider,
+  templates: deps.templates,
+  readImage: deps.readImage,
+  financeUrl: deps.financeUrl,
+  afterQueued: deps.afterQueued,
+})
+
 /** Acts on one parsed event (already recorded once); the kinds we do not act on stay in the inbox. */
 async function dispatchEvent(ev: ParsedEvent, rec: RecordedEvent, deps: WebhookDeps, repliers: WebhookRepliers): Promise<void> {
   if (ev.kind === 'TEXT' && ev.text) {
@@ -401,7 +421,15 @@ async function dispatchEvent(ev: ParsedEvent, rec: RecordedEvent, deps: WebhookD
     } catch {
       // the next cron round puts the menu right; the friend is already recorded and welcomed
     }
+  } else if (ev.kind === 'IMAGE') {
+    if (deps.store.checkInteraction && !(await deps.store.checkInteraction(ev.lineUserId, 'GENERAL', 'image')).allowed) return
+    await handleChatImage(ev, chatImageDeps(deps), (m) => repliers.replyMessages(ev.replyToken, m))
   } else if (ev.kind === 'POSTBACK') {
+    const image = parseImagePostback(ev.postbackData)
+    if (image) {
+      if (deps.store.checkInteraction && !(await deps.store.checkInteraction(ev.lineUserId, 'GENERAL', ev.postbackData ?? 'img')).allowed) return
+      return handleChatImagePostback(ev.lineUserId, image, chatImageDeps(deps), (m) => repliers.replyMessages(ev.replyToken, m))
+    }
     const menu = parseMenuPostback(ev.postbackData)
     if (menu) return handleMenuPostback(ev, menu, deps, repliers)
     const catalog = parseCatalogPostback(ev.postbackData)

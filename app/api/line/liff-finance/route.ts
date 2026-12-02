@@ -8,10 +8,13 @@ import { createSupabaseLineStore } from '@/lib/line/supabase-store'
 export const dynamic = 'force-dynamic'
 
 const CHANNELS = ['CASH', 'TRANSFER', 'QR', 'OTHER']
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const MESSAGES: Record<string, string> = {
   SUSPENDED: 'สิทธิ์การใช้งานนี้ถูกระงับ กรุณาติดต่อเจ้าของร้าน',
   NOT_OWNER: 'ฟอร์มนี้ใช้ได้เฉพาะ LINE ของเจ้าของร้านที่ผูกกับระบบแล้ว',
   INVALID_INPUT: 'ข้อมูลไม่ถูกต้อง กรุณาตรวจหมวด จำนวนเงิน และช่องทาง',
+  ALREADY: 'รูปนี้บันทึกเข้าการเงินแล้ว',
+  NOT_FOUND: 'ไม่พบรูปนี้ หรือรูปเก่าเกิน 7 วัน กรุณาส่งรูปใหม่',
 }
 const fail = (result: string, status: number) => Response.json({ ok: false, result, message: MESSAGES[result] ?? 'ทำรายการไม่สำเร็จ' }, { status })
 
@@ -36,7 +39,13 @@ export async function POST(request: Request): Promise<Response> {
     if ((kind !== 'INCOME' && kind !== 'EXPENSE') || !Number.isFinite(amount) || amount <= 0 || !CHANNELS.includes(channel) || !category) {
       return fail('INVALID_INPUT', 400)
     }
-    const r = await store.financeEntry(lineUserId, { kind, category, amount: Math.round(amount * 100) / 100, channel, note })
+    const entry = { kind: kind as 'INCOME' | 'EXPENSE', category, amount: Math.round(amount * 100) / 100, channel, note }
+    // opened from a picture in the chat (owner 2026-12-03): the entry keeps that picture
+    const imageId = liffText(body.imageId, 40)
+    const r = UUID.test(imageId)
+      ? await store.chatImageFinance(lineUserId, imageId, entry)
+      : await store.financeEntry(lineUserId, entry)
+    if (r.result === 'ALREADY') return fail('ALREADY', 409)
     if (r.result !== 'OK') return fail(r.result, r.result === 'NOT_OWNER' || r.result === 'SUSPENDED' ? 403 : 400)
     return Response.json({ ok: true, docNo: r.doc_no ?? '', amount: r.amount ?? amount, message: 'บันทึกเข้าการเงินแล้ว' })
   } catch {

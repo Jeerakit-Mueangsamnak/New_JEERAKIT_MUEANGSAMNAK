@@ -21,6 +21,7 @@ export type LineAlertEventKey =
   | 'LINE_RETURN_REQUEST'
   | 'LINE_REGISTER_PENDING'
   | 'LINE_FRIEND_NEW'
+  | 'LINE_IMAGE'
 export type LineAlertKey = LineReminderRuleKey | LineAlertEventKey
 
 /** One person's switches: { KEY: { enabled, leadMinutes?, repeatDays? } }; a missing key = off. */
@@ -47,6 +48,7 @@ export const LINE_ALERT_SECTIONS: ReadonlyArray<{ title: string; items: Readonly
       { key: 'LINE_RETURN_REQUEST', label: 'ลูกค้าขอนัดส่งคืนสินค้า' },
       { key: 'LINE_REGISTER_PENDING', label: 'ลูกค้าลงทะเบียนใหม่' },
       { key: 'LINE_FRIEND_NEW', label: 'เพื่อนใหม่ใน LINE ร้าน' },
+      { key: 'LINE_IMAGE', label: 'ลูกค้าส่งรูปทาง LINE' },
     ],
   },
   {

@@ -8,6 +8,7 @@ const LINE_PROFILE_API = 'https://api.line.me/v2/bot/profile'
 const LINE_API_ROOT = 'https://api.line.me/v2/bot'
 const LINE_RICH_MENU_API = `${LINE_API_ROOT}/richmenu`
 const LINE_RICH_MENU_DATA_API = 'https://api-data.line.me/v2/bot/richmenu'
+const LINE_MESSAGE_DATA_API = 'https://api-data.line.me/v2/bot/message'
 const RICH_MENU_ID = /^richmenu-[0-9a-f]{32}$/
 const TIMEOUT_MS = 10_000
 
@@ -128,6 +129,32 @@ export class HttpLineProvider implements LineProvider {
     if (!RICH_MENU_ID.test(richMenuId)) return { ok: false, status: 0, errorCode: 'BAD_RICH_MENU_ID' }
     const { json: _json, ...result } = await this.menuCall('DELETE', `${LINE_RICH_MENU_API}/${richMenuId}`)
     return result
+  }
+
+  /**
+   * A picture a person sent in the chat (owner 2026-12-03). LINE keeps it for a limited time; only pictures LINE holds
+   * (contentProvider "line"), JPEG / PNG / WebP up to 5 MB. Any failure = null.
+   */
+  async messageContent(messageId: string): Promise<{ bytes: Uint8Array; contentType: string } | null> {
+    if (!/^[0-9]{1,30}$/.test(messageId)) return null
+    const controller = new AbortController()
+    const timer = setTimeout(() => controller.abort(), TIMEOUT_MS * 2)
+    try {
+      const res = await this.fetchImpl(`${LINE_MESSAGE_DATA_API}/${messageId}/content`, {
+        method: 'GET',
+        headers: { Authorization: `Bearer ${this.accessToken}` },
+        signal: controller.signal,
+      })
+      if (!res.ok) return null
+      const contentType = (res.headers.get('content-type') ?? '').split(';')[0].trim().toLowerCase()
+      if (!['image/jpeg', 'image/png', 'image/webp'].includes(contentType)) return null
+      const bytes = new Uint8Array(await res.arrayBuffer())
+      return bytes.length > 0 && bytes.length <= 5 * 1024 * 1024 ? { bytes, contentType } : null
+    } catch {
+      return null
+    } finally {
+      clearTimeout(timer)
+    }
   }
 
   /** Get profile (free). Any failure = null: the name is only shown to the shop. */

@@ -20,19 +20,40 @@ const CHANNELS = [
 ]
 type Kind = 'INCOME' | 'EXPENSE'
 
+/**
+ * Opened from a picture in the chat (owner 2026-12-03): ?img=<picture>&kind=&amount=&cat=&ch= fill the form; the entry is
+ * then saved with that picture. Anything odd in the link is ignored.
+ */
+function fromLink() {
+  const q = typeof window === 'undefined' ? null : new URLSearchParams(window.location.search)
+  const img = q?.get('img') ?? ''
+  const kind = q?.get('kind')
+  const amount = Number(q?.get('amount'))
+  const ch = q?.get('ch') ?? ''
+  return {
+    imageId: /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(img) ? img : null,
+    kind: kind === 'INCOME' || kind === 'EXPENSE' ? (kind as Kind) : null,
+    amount: Number.isFinite(amount) && amount > 0 ? Math.round(amount * 100) / 100 : null,
+    category: (q?.get('cat') ?? '').slice(0, 100),
+    channel: CHANNELS.some((c) => c.code === ch) ? ch : null,
+  }
+}
+
 export default function LiffFinancePage() {
   const opened = useLiff()
+  const [link] = useState(fromLink)
   const [error, setError] = useState('')
   const [owner, setOwner] = useState<string | null>(null)
   const [incomeItems, setIncomeItems] = useState<string[]>([])
-  const [kind, setKind] = useState<Kind>('EXPENSE')
-  const [category, setCategory] = useState('')
-  const [amount, setAmount] = useState<number | ''>('')
-  const [channel, setChannel] = useState('CASH')
+  const [kind, setKind] = useState<Kind>(link.kind ?? 'EXPENSE')
+  const [category, setCategory] = useState(link.category)
+  const [amount, setAmount] = useState<number | ''>(link.amount ?? '')
+  const [channel, setChannel] = useState(link.channel ?? 'CASH')
   const [note, setNote] = useState('')
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState('')
   const [saved, setSaved] = useState<{ docNo: string; amount: number } | null>(null)
+  const [imageUsed, setImageUsed] = useState(false)
 
   useEffect(() => {
     if (opened.phase === 'error') setError(opened.message)
@@ -45,6 +66,8 @@ export default function LiffFinancePage() {
   }, [opened])
 
   const categories = kind === 'EXPENSE' ? EXPENSE_CATEGORIES.map((c) => ({ value: c.code, label: c.label })) : incomeItems.map((x) => ({ value: x, label: x }))
+  // a category filled in from the picture that the shop's list does not have stays choosable
+  if (category && !categories.some((c) => c.value === category)) categories.push({ value: category, label: category })
 
   const save = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -60,9 +83,12 @@ export default function LiffFinancePage() {
       amount,
       channel,
       note,
+      // the picture from the chat goes with the first entry only
+      ...(link.imageId && !imageUsed ? { imageId: link.imageId } : {}),
     })
     setBusy(false)
     if (!r.ok) return setMessage(r.message || 'บันทึกไม่สำเร็จ')
+    if (link.imageId) setImageUsed(true)
     setSaved({ docNo: r.docNo || '', amount: r.amount ?? Number(amount) })
   }
 

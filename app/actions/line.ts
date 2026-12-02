@@ -1207,6 +1207,19 @@ export async function listLineSlips(status: LineSlipStatus | 'ALL', offset: numb
   })
 }
 
+/** The pictures one LINE person sent in the chat (owner 2026-12-03), newest first: kind and the address in payment-slips. */
+export interface LineChatImage {
+  id: string
+  kind: 'UNSORTED' | 'SLIP' | 'OTHER' | 'FINANCE'
+  image_path: string
+  finance_doc: string | null
+  created_at: string
+}
+export async function listLineChatImages(contactId: string) {
+  if (!UUID.test(contactId)) return bad('คำขอไม่สมบูรณ์ กรุณาลองใหม่')
+  return callRpc<LineChatImage[]>('line_chat_images_list', { p_contact_id: contactId })
+}
+
 /** A 5-minute link to the slip picture (the bucket lets members with the bills menu read it). */
 export async function getLineSlipImageUrl(path: string | null): Promise<LineActionResult<string>> {
   if (!path || !/^[0-9a-f-]{36}\/[0-9a-f-]{36}\.(jpg|png|webp)$/.test(path)) return bad('ไม่พบรูปสลิป')

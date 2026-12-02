@@ -1,6 +1,6 @@
 import { billDesignMessage, cardBubble, cardMessage, carouselMessage, mapUrl, telUrl, type FlexButton, type FlexRow } from './flex'
 import { renderTemplate, taskPostbackData, textMessage, type TemplateOverrides } from './templates'
-import { type LineMessage } from './types'
+import { type LineMessage, type LineQuickReply } from './types'
 
 /**
  * The buttons of the chat menus by role (owner 2026-11-26, line.html "Dynamic Rich Menu"):
@@ -116,6 +116,14 @@ const nothing = (ctx: MenuContext): LineMessage[] => [textMessage('MENU_NOTHING'
 const notAllowed = (ctx: MenuContext): LineMessage[] => [textMessage('MENU_NOT_ALLOWED', {}, ctx.templates)]
 
 /** ดูบิล / ยอดค้าง and ชำระเงิน / แนบสลิป: one card per open bill (pay: only bills still owing, with the pay form). */
+/** "ส่งรูปสลิป" buttons that open the chat's camera / photos (under the customer's ชำระเงิน answer) */
+export const SLIP_PHOTO_QUICK_REPLY: LineQuickReply = {
+  items: [
+    { type: 'action', action: { type: 'camera', label: 'ถ่ายรูปสลิป' } },
+    { type: 'action', action: { type: 'cameraRoll', label: 'เลือกรูปสลิป' } },
+  ],
+}
+
 export function customerBillsMessages(r: MenuCustomerBills, payOnly: boolean, ctx: MenuContext): LineMessage[] {
   if (r.result !== 'OK') return notAllowed(ctx)
   const rows = (r.rows ?? []).filter((b) => !payOnly || b.balance_due > 0)
@@ -134,7 +142,8 @@ export function customerBillsMessages(r: MenuCustomerBills, payOnly: boolean, ct
   const head = `${r.customer_name ? `คุณ${r.customer_name} ` : ''}บิลที่ยังเปิดอยู่ ${rows.length} ใบ · ยอดค้างรวม ${baht(r.owed)} บาท`
   const out: LineMessage[] = [{ type: 'text', text: head }, carouselMessage(head, bubbles)]
   // the pay form needs LIFF: without it the customer is told to contact the shop
-  if (payOnly && rows.every((b) => !ctx.payUrl(b.id))) out.push({ type: 'text', text: `ตอนนี้ยังแนบสลิปผ่าน LINE ไม่ได้ กรุณาติดต่อร้าน${ctx.phone ? ` โทร ${ctx.phone}` : ''}` })
+  // the slip may also come as a picture in this chat (owner 2026-12-03): the chat's camera / photos buttons
+  if (payOnly && rows.some((b) => b.balance_due > 0)) out.push({ type: 'text', text: 'โอนแล้วส่งรูปสลิปในแชทนี้ได้เลย', quickReply: SLIP_PHOTO_QUICK_REPLY })
   return out
 }
 

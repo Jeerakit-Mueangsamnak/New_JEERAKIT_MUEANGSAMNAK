@@ -14,6 +14,7 @@ import { type RichMenuPerson, type RichMenuSyncStore } from './rich-menu-sync'
 import { lineOaMessageUrl } from './oa-link'
 import { type MenuCustomerBills, type MenuOwner, type MenuReturnRequest, type MenuStaffJobs, type MenuStock } from './role-menu'
 import { SHOP_LINE_CARDS_COLUMN, SHOP_LINE_ID_COLUMN, SHOP_LINE_TEMPLATES_COLUMN } from './policy'
+import { type ChatImageStore } from './chat-images'
 
 /**
  * Database side of the webhook and the outbox, through the service_role-only RPCs of
@@ -91,7 +92,7 @@ export interface ShopProfile {
   phone: string | null
 }
 
-export function createSupabaseLineStore(db: SupabaseClient = createAdminClient()): WebhookStore & OutboxStore & FanoutStore & CronStore & RichMenuSyncStore & {
+export function createSupabaseLineStore(db: SupabaseClient = createAdminClient()): WebhookStore & ChatImageStore & OutboxStore & FanoutStore & CronStore & RichMenuSyncStore & {
   credentials(): Promise<{ channelSecret: string | null; accessToken: string | null }>
   shopProfile(): Promise<ShopProfile>
   liffBind(input: LiffBindInput): Promise<LiffBindResult>
@@ -338,6 +339,36 @@ export function createSupabaseLineStore(db: SupabaseClient = createAdminClient()
       const required = Object.fromEntries(Object.entries(row?.required ?? {}).filter(([, on]) => on === true)) as Record<string, boolean>
       return { required, privacy: row?.privacy?.trim() || null, shopName: (row?.company_name || '').trim() || 'ร้าน' }
     },
+
+    // pictures sent in the chat (owner 2026-12-03, migration 20261203120000)
+    chatImageWho: (lineUserId, payMarker) => call(db, 'line_chat_image_who', { p_line_user_id: lineUserId, p_pay_marker: payMarker }),
+    chatImageSave: (input) =>
+      call(db, 'line_chat_image_save', {
+        p_line_user_id: input.lineUserId,
+        p_line_message_id: input.lineMessageId,
+        p_path: input.path,
+        p_kind: input.kind,
+        p_reading: input.reading,
+      }),
+    chatImageSort: (input) =>
+      call(db, 'line_chat_image_sort', {
+        p_line_user_id: input.lineUserId,
+        p_image_id: input.imageId,
+        p_as: input.as,
+        p_bill_id: input.billId,
+        p_amount: input.amount,
+        p_owner_messages: input.ownerMessages,
+      }),
+    chatImageFinance: (lineUserId, imageId, e) =>
+      call(db, 'line_chat_image_finance', {
+        p_line_user_id: lineUserId,
+        p_image_id: imageId,
+        p_kind: e.kind,
+        p_category: e.category,
+        p_amount: e.amount,
+        p_channel: e.channel,
+        p_note: e.note,
+      }),
 
     ownerFinanceForm: (lineUserId) => call(db, 'line_owner_finance_form', { p_line_user_id: lineUserId }),
 

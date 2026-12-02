@@ -39,6 +39,12 @@ export class MockLineProvider implements LineProvider {
     return null
   }
 
+  /** Pictures a test says people sent in the chat (by LINE message id); anything else = LINE has none. */
+  readonly contents = new Map<string, { bytes: Uint8Array; contentType: string }>()
+  async messageContent(messageId: string): Promise<{ bytes: Uint8Array; contentType: string } | null> {
+    return this.contents.get(messageId) ?? null
+  }
+
   /** Chat menu calls, in order, so a test can see exactly what would have gone to LINE. */
   readonly richMenu: Array<{ call: string; args: unknown[] }> = []
   private menuSeq = 0

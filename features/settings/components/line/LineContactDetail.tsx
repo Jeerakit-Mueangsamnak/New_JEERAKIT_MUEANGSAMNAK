@@ -12,6 +12,7 @@ import {
   approveLineRegister,
   confirmLineContactReview,
   listLineAudit,
+  listLineChatImages,
   listLineRestrictions,
   setLineRestriction,
   type LineRestriction,
@@ -26,6 +27,7 @@ import {
 import { LINE_RESTRICTION_SCOPES, type LineRestrictionScope, LINE_REGISTER_FIELD_LABELS, LINE_REGISTER_FIELDS, type LineRegisterField } from '@/lib/line/config'
 import { SETTINGS_INPUT, SETTINGS_LABEL } from '@/features/settings/components/settings-ui'
 import { LinePersonAvatar } from '@/features/settings/components/line/LinePersonAvatar'
+import { JobPhotoThumbs } from '@/features/appointments/components/JobPhotoThumbs'
 import {
   addressText,
   canDecide,
@@ -103,6 +105,8 @@ export function LineContactDetail({ person: p, isOwner, onClose, onChanged }: { 
   const [hint, setHint] = useState<CustomerLite | null>(null)
   const [deliveries, setDeliveries] = useState<DeliveryLite[]>([])
   const [history, setHistory] = useState<LineAuditRow[] | null>(null)
+  // pictures this person sent in the chat (owner 2026-12-03): house plans, site photos, slips
+  const [pictures, setPictures] = useState<string[]>([])
 
   // The customer the typed phone matched (for the shop's hint) and the last messages to this person: two small reads.
   useEffect(() => {
@@ -118,6 +122,8 @@ export function LineContactDetail({ person: p, isOwner, onClose, onChanged }: { 
       }
       const { data: sent } = await db.from('line_deliveries').select('id, template_key, status, created_at').eq('contact_id', p.id).order('created_at', { ascending: false }).limit(8)
       if (alive) setDeliveries((sent as DeliveryLite[] | null) ?? [])
+      const pics = await listLineChatImages(p.id)
+      if (alive && pics.success) setPictures((pics.data ?? []).map((x) => x.image_path))
       if (isOwner) {
         const [r, limits] = await Promise.all([listLineAudit(0, p.id), listLineRestrictions(p.id)])
         if (alive && r.success) setHistory(r.data ?? [])
@@ -305,6 +311,12 @@ export function LineContactDetail({ person: p, isOwner, onClose, onChanged }: { 
               {p.register_note && <Row label="ข้อความจากร้าน / เหตุผล">{p.register_note}</Row>}
               {p.unlink_reason && <Row label="เหตุผลที่ยกเลิกผูก">{p.unlink_reason}</Row>}
             </div>
+            {pictures.length > 0 && (
+              <div>
+                <h4 className="font-bold text-slate-900 dark:text-slate-100 mb-1">รูปที่ส่งมาทาง LINE (ล่าสุด {pictures.length} รูป)</h4>
+                <JobPhotoThumbs paths={pictures} bucket="payment-slips" label="รูปจาก LINE" size="w-16 h-16" />
+              </div>
+            )}
             <div>
               <h4 className="font-bold text-slate-900 dark:text-slate-100 mb-1">ประวัติการแจ้งเตือน (ล่าสุด 8 รายการ)</h4>
               {deliveries.length === 0 ? (

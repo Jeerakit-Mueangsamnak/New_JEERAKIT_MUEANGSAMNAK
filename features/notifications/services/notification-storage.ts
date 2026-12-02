@@ -19,6 +19,7 @@ export type NotificationType =
   | 'LINE_LINKED'
   | 'LINE_FRIEND_NEW'
   | 'LINE_REGISTER_PENDING'
+  | 'LINE_IMAGE'
   | 'OTHER'
 export type NotificationStatus = 'UNREAD' | 'READ' | 'HANDLED' | 'DISMISSED'
 
@@ -42,7 +43,7 @@ export interface ActionableNotification {
 
 const KNOWN: ReadonlySet<string> = new Set([
   'RENTAL_DUE_SOON', 'RENTAL_OVERDUE', 'DELIVERY_DUE', 'PAYMENT_DUE', 'LOW_STOCK', 'APPOINTMENT_DUE',
-  'JOB_STEP', 'JOB_ACCEPT_LATE', 'LINE_LINKED', 'LINE_FRIEND_NEW', 'LINE_REGISTER_PENDING',
+  'JOB_STEP', 'JOB_ACCEPT_LATE', 'LINE_LINKED', 'LINE_FRIEND_NEW', 'LINE_REGISTER_PENDING', 'LINE_IMAGE',
 ])
 
 let _cachedNotifications: ActionableNotification[] | null = null

@@ -124,7 +124,7 @@ UPDATE public.store_settings
 
 -- 4b. แจ้งเตือนเจ้าของ (20261202140000): the owner's own switch per notice; nothing saved yet = everything on
 SELECT t.check('ALERTS', 'owner page: the linked owner, every notice on before anything is saved',
-    (SELECT (SELECT count(*) FROM jsonb_each(p -> 'alerts') e WHERE (e.value ->> 'enabled')::boolean) = 14
+    (SELECT (SELECT count(*) FROM jsonb_each(p -> 'alerts') e WHERE (e.value ->> 'enabled')::boolean) = 15 -- 15 since ลูกค้าส่งรูปทาง LINE (20261203120000)
        FROM jsonb_array_elements(t.ok('ALERTS', 'owner lists the owner page', 'owner', $q$select public.line_alert_people('OWNERS')$q$)) p
       WHERE p ->> 'id' = t.u('owner')::text));
 SELECT t.err('ALERTS', 'a member cannot be saved on the owner page', 'owner',

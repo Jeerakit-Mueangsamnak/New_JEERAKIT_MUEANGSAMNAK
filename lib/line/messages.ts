@@ -10,6 +10,7 @@ export const LINE_LIMITS = {
   actionLabelLength: 20,
   postbackDataLength: 300,
   flexBytes: 30_000,
+  quickReplyItems: 13,
 } as const
 
 export class LineMessageError extends Error {
@@ -30,6 +31,7 @@ export function assertValidMessages(messages: unknown): asserts messages is Line
   }
   for (const m of messages as Array<Record<string, unknown>>) {
     if (!m || typeof m !== 'object') throw new LineMessageError('LINE_MESSAGE_SHAPE')
+    if (m.quickReply !== undefined) assertQuickReply(m.quickReply)
     if (m.type === 'text') {
       if (!isText(m.text, LINE_LIMITS.textLength)) throw new LineMessageError('LINE_TEXT_INVALID')
       continue
@@ -64,6 +66,19 @@ export function assertValidMessages(messages: unknown): asserts messages is Line
       continue
     }
     throw new LineMessageError('LINE_MESSAGE_TYPE')
+  }
+}
+
+/** Quick reply: 1–13 buttons, each a postback or the chat's camera / photo picker, with a label LINE accepts. */
+function assertQuickReply(q: unknown): void {
+  const items = (q as { items?: unknown } | null)?.items
+  if (!Array.isArray(items) || items.length < 1 || items.length > LINE_LIMITS.quickReplyItems) throw new LineMessageError('LINE_QUICK_REPLY')
+  for (const it of items as Array<Record<string, unknown>>) {
+    const a = it?.action as Record<string, unknown> | undefined
+    if (it?.type !== 'action' || !a || !isText(a.label, LINE_LIMITS.actionLabelLength)) throw new LineMessageError('LINE_QUICK_REPLY')
+    if (a.type === 'camera' || a.type === 'cameraRoll') continue
+    if (a.type === 'postback' && isText(a.data, LINE_LIMITS.postbackDataLength)) continue
+    throw new LineMessageError('LINE_QUICK_REPLY')
   }
 }
 
