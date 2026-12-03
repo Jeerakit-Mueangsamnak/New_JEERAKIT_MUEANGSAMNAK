@@ -316,13 +316,13 @@ export function LinePeoplePage() {
         {/* การแจ้งเตือน: the tab itself becomes the choice of who is set up, like สมาชิก (owner 2026-12-04) */}
         {tabRow('ตั้งค่า LINE', SETTINGS_PAGES, settingsPage, setSettingsPage, (id) =>
           id === 'NOTICES' ? (
-            <div key={id} role="tab" aria-selected data-line-settings-tab={id} className="w-60 max-w-full shrink-0">
+            <div key={id} role="tab" aria-selected data-line-settings-tab={id} className="w-40 shrink-0">
               <CustomSelect
                 value={noticePage}
                 ariaLabel="การแจ้งเตือนของ"
                 buttonClassName={TAB_BUTTON_BASE_CLASSES}
                 onChange={(v) => setNoticePage(v as NoticePage)}
-                options={NOTICE_PAGES.map((p) => ({ value: p.id, label: `แจ้งเตือน · ${p.label}` }))}
+                options={NOTICE_PAGES.map((p) => ({ value: p.id, label: p.label }))}
               />
             </div>
           ) : null,

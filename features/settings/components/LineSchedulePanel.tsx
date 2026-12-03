@@ -1,6 +1,7 @@
 'use client'
 
 import { useState, type Dispatch, type ReactNode, type SetStateAction } from 'react'
+import { CustomSelect } from '@/components/common/CustomSelect'
 import { NumericInput } from '@/components/common/NumericInput'
 import {
   SETTINGS_ROW_NUMBER,
@@ -30,6 +31,11 @@ import { LineEditorLayout } from '@/features/settings/components/LineEditorLayou
  * left (เตือนตามกำหนด, แจ้งขั้นตอนงาน, เวลา: switch and time boxes in the row) and what the customer sees for the row tapped on the right. Everything is rendered from
  * lib/line/config.ts and saved in policies.line (the section draft, saved with the page's บันทึก button).
  */
+
+/** A dropdown in a settings row: the height of the row's number box. */
+const ROW_SELECT_BUTTON = 'h-7 px-2 py-0 rounded-lg'
+/** Every whole number from min to max, for a dropdown. */
+const numberChoices = (min: number, max: number) => Array.from({ length: max - min + 1 }, (_, i) => ({ value: min + i, label: String(min + i) }))
 
 interface Props {
   config: SystemConfig
@@ -95,7 +101,7 @@ export function LineSchedulePanel({ config, setConfig }: Props) {
   const item = ITEMS.find((i) => i.id === pickedId) ?? ITEMS[0]
   const groups = [...new Set(ITEMS.map((i) => i.group))]
 
-  /** One setting in one row (owner 2026-12-04): name, time boxes under it, switch / number at the end; a tap shows it on the right. */
+  /** One setting on one line (owner 2026-12-04): name, then its time boxes and its switch / number; a tap shows it on the right. */
   const row = (it: Item) => {
     let control: ReactNode
     let fields: ReactNode = null
@@ -104,28 +110,40 @@ export function LineSchedulePanel({ config, setConfig }: Props) {
       const on = s.enabled === true
       control = <SettingsSwitch label={`ส่งเตือน ${it.label}`} checked={on} onChange={(enabled) => setRule(it.key, { enabled })} />
       if ((LINE_REMINDER_RULES.find((r) => r.key === it.key)?.fields.length ?? 0) > 0)
-        fields = <LineRuleFields idPrefix={`line-reminders-${it.key}`} ruleKey={it.key} setting={s} disabled={!on} onChange={(patch) => setRule(it.key, patch)} />
+        fields = <LineRuleFields ruleKey={it.key} setting={s} disabled={!on} onChange={(patch) => setRule(it.key, patch)} />
     } else if (it.kind === 'stage') {
       control = <SettingsSwitch label={`แจ้งลูกค้า ${it.label}`} checked={stages[it.key] === true} onChange={(on) => setStage(it.key, on)} />
     } else {
       const o = LINE_NUMBER_OPTIONS[it.key]
-      control = (
-        <NumericInput
-          id={`line-opt-${it.key}`}
-          aria-label={o.label}
-          value={numberOf(it.key)}
-          min={o.min}
-          max={o.max}
-          allowDecimals={false}
-          defaultValueOnBlur={o.default}
-          onChange={(v) => setOther(it.key, v === '' ? undefined : Math.min(Math.max(v, o.min), o.max))}
-          className={SETTINGS_ROW_NUMBER}
-        />
-      )
+      // a short range is picked from the system dropdown (owner 2026-12-04); a long one is typed
+      control =
+        o.max - o.min <= 30 ? (
+          <CustomSelect
+            value={numberOf(it.key)}
+            ariaLabel={o.label}
+            onChange={(v) => setOther(it.key, Number(v))}
+            options={numberChoices(o.min, o.max)}
+            buttonClassName={ROW_SELECT_BUTTON}
+            className="w-16"
+          />
+        ) : (
+          <NumericInput
+            id={`line-opt-${it.key}`}
+            aria-label={o.label}
+            value={numberOf(it.key)}
+            min={o.min}
+            max={o.max}
+            allowDecimals={false}
+            defaultValueOnBlur={o.default}
+            onChange={(v) => setOther(it.key, v === '' ? undefined : Math.min(Math.max(v, o.min), o.max))}
+            className={SETTINGS_ROW_NUMBER}
+          />
+        )
     }
     return (
       <div key={it.id} data-line-schedule-row={it.id} onClick={() => setPickedId(it.id)} onFocusCapture={() => setPickedId(it.id)} className="cursor-pointer">
-        <SettingsRow label={it.label} active={it.id === item.id} description={fields && <span className="mt-1 flex flex-wrap items-center gap-2">{fields}</span>}>
+        <SettingsRow label={it.label} active={it.id === item.id}>
+          {fields}
           {control}
         </SettingsRow>
       </div>
@@ -163,13 +181,11 @@ export function LineSchedulePanel({ config, setConfig }: Props) {
 
 /** The lead time / repeat boxes of one due-date rule: เตือนลูกค้า and the per-person pages of การแจ้งเตือน (owner 2026-12-02). */
 export function LineRuleFields({
-  idPrefix,
   ruleKey,
   setting: s,
   disabled,
   onChange,
 }: {
-  idPrefix: string
   ruleKey: LineReminderRuleKey
   setting: LineReminderRuleSetting
   disabled: boolean
@@ -177,47 +193,35 @@ export function LineRuleFields({
 }) {
   const rule = LINE_REMINDER_RULES.find((r) => r.key === ruleKey)
   if (!rule) return null
+  // the system dropdown for every number here (owner 2026-12-04: no up/down buttons); the choices are the rule's own values
   return (
     <>
-      {rule.fields.map((f) =>
-        f.key === 'leadMinutes' ? (
-          <span key={f.key} className="flex items-center gap-1">
-            <label className={SETTINGS_ROW_UNIT} htmlFor={`${idPrefix}-lead`}>
-              {f.label}
-            </label>
-            <select
-              id={`${idPrefix}-lead`}
+      {rule.fields.map((f) => (
+        <span key={f.key} className="flex items-center gap-1">
+          <span className={SETTINGS_ROW_UNIT}>{f.label}</span>
+          {f.key === 'leadMinutes' ? (
+            <CustomSelect
               value={ruleLeadMinutes(s)}
+              ariaLabel={f.label}
               disabled={disabled}
-              onChange={(e) => onChange({ leadMinutes: Number(e.target.value) })}
-              className={`${SETTINGS_ROW_NUMBER} w-auto px-2`}
-            >
-              {LINE_LEAD_OPTIONS.map((o) => (
-                <option key={o.minutes} value={o.minutes}>
-                  {o.label}
-                </option>
-              ))}
-            </select>
-          </span>
-        ) : (
-          <span key={f.key} className="flex items-center gap-1">
-            <label className={SETTINGS_ROW_UNIT} htmlFor={`${idPrefix}-${f.key}`}>
-              {f.label}
-            </label>
-            <NumericInput
-              id={`${idPrefix}-${f.key}`}
-              value={s[f.key] ?? f.default}
-              min={f.min}
-              max={f.max}
-              allowDecimals={false}
-              defaultValueOnBlur={f.default}
-              disabled={disabled}
-              onChange={(v) => onChange({ [f.key]: v === '' ? f.default : Math.min(Math.max(v, f.min), f.max) })}
-              className={SETTINGS_ROW_NUMBER}
+              onChange={(v) => onChange({ leadMinutes: Number(v) })}
+              options={LINE_LEAD_OPTIONS.map((o) => ({ value: o.minutes, label: o.label }))}
+              buttonClassName={ROW_SELECT_BUTTON}
+              className="w-24"
             />
-          </span>
-        ),
-      )}
+          ) : (
+            <CustomSelect
+              value={s[f.key] ?? f.default}
+              ariaLabel={f.label}
+              disabled={disabled}
+              onChange={(v) => onChange({ [f.key]: Number(v) })}
+              options={numberChoices(f.min, f.max)}
+              buttonClassName={ROW_SELECT_BUTTON}
+              className="w-16"
+            />
+          )}
+        </span>
+      ))}
     </>
   )
 }

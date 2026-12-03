@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import React from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { LINE_ALERT_KEYS, validLineAlertPrefs } from '@/lib/line/config'
 
 /**
@@ -89,7 +89,8 @@ describe('การแจ้งเตือนพนักงาน: one person 
 
   it('a notice with a due time has its lead time in its own row, off until the notice is on', async () => {
     await show('MEMBERS')
-    const lead = () => row('PAYMENT_DUE')!.querySelector('select') as HTMLSelectElement
+    // the system dropdown (owner 2026-12-04), on the notice's own line
+    const lead = () => within(row('PAYMENT_DUE')!).getByRole('button', { name: /แจ้งล่วงหน้า/ }) as HTMLButtonElement
     expect(lead().disabled).toBe(true)
     await act(async () => {
       fireEvent.click(sw('ยอดค้างชำระ'))

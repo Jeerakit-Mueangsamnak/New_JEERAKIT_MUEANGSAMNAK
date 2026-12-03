@@ -167,10 +167,11 @@ export function LineStaffAlertsPanel({ group }: { group: LineAlertGroup }) {
   // the row picked for the preview on the right: a notice, or (owner) the two shop switches, or (staff of the list) the jobs row
   const pickedAlert = (items.some((i) => i.key === picked) ? picked : null) as LineAlertKey | null
 
-  /** One setting in one row (owner 2026-12-04): its name, its time boxes under it, its switch at the end; a tap shows it on the right. */
+  /** One setting on one line (owner 2026-12-04): its name, then its time boxes and its switch; a tap shows it on the right. */
   const row = (key: string, label: string, control: ReactNode, fields?: ReactNode) => (
     <div key={key} data-line-alert-row={key} onClick={() => setPicked(key)} onFocusCapture={() => setPicked(key)} className="cursor-pointer">
-      <SettingsRow label={label} active={picked === key} description={fields && <span className="mt-1 flex flex-wrap items-center gap-2">{fields}</span>}>
+      <SettingsRow label={label} active={picked === key}>
+        {fields}
         {control}
       </SettingsRow>
     </div>
@@ -225,7 +226,7 @@ export function LineStaffAlertsPanel({ group }: { group: LineAlertGroup }) {
                 it.key,
                 label,
                 <SettingsSwitch label={label} checked={on} onChange={(enabled) => setRule(it.key, { enabled })} />,
-                isRule(it.key) ? <LineRuleFields idPrefix={`line-alert-${it.key}`} ruleKey={it.key} setting={s} disabled={!on} onChange={(patch) => setRule(it.key, patch)} /> : undefined,
+                isRule(it.key) ? <LineRuleFields ruleKey={it.key} setting={s} disabled={!on} onChange={(patch) => setRule(it.key, patch)} /> : undefined,
               )
             })}
           </SettingsRowsCard>
