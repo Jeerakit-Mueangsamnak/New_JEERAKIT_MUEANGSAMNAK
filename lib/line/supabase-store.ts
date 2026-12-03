@@ -262,6 +262,8 @@ export function createSupabaseLineStore(db: SupabaseClient = createAdminClient()
 
     ownerSummary: (lineUserId) => call(db, 'line_owner_summary', { p_line_user_id: lineUserId }),
 
+    appointRequest: (lineUserId, text, marker) => call(db, 'line_appointment_request', { p_line_user_id: lineUserId, p_text: text, p_marker: marker }),
+
     ownerTaskResolve: (lineUserId, text) => call(db, 'line_owner_task_resolve', { p_line_user_id: lineUserId, p_text: text }),
 
     ownerTaskCreate: (input) =>

@@ -22,6 +22,7 @@ export type LineAlertEventKey =
   | 'LINE_REGISTER_PENDING'
   | 'LINE_FRIEND_NEW'
   | 'LINE_IMAGE'
+  | 'LINE_APPOINT'
 export type LineAlertKey = LineReminderRuleKey | LineAlertEventKey
 
 /** One person's switches: { KEY: { enabled, leadMinutes?, repeatDays? } }; a missing key = off. */
@@ -49,6 +50,7 @@ export const LINE_ALERT_SECTIONS: ReadonlyArray<{ title: string; items: Readonly
       { key: 'LINE_REGISTER_PENDING', label: 'ลูกค้าลงทะเบียนใหม่' },
       { key: 'LINE_FRIEND_NEW', label: 'เพื่อนใหม่ใน LINE ร้าน' },
       { key: 'LINE_IMAGE', label: 'ลูกค้าส่งรูปทาง LINE' },
+      { key: 'LINE_APPOINT', label: 'ลูกค้าขอนัดหมายทาง LINE' },
     ],
   },
   {
@@ -116,6 +118,8 @@ export const LINE_EDITABLE_TEMPLATES: ReadonlyArray<{ key: LineTemplateKey; labe
   { key: 'PREORDER_INQUIRY_REPLY', label: 'ตอบเมื่อสอบถามสั่งสินค้าล่วงหน้า', to: 'ลูกค้า', category: 'CUSTOMER', section: 'MENU' },
   { key: 'CONTACT_SHOP', label: 'ติดต่อร้าน', to: 'ลูกค้า', category: 'CUSTOMER', section: 'MENU' },
   { key: 'SHOP_INFO', label: 'ข้อมูลร้านและเวลาทำการ', to: 'ลูกค้า', category: 'CUSTOMER', section: 'MENU' },
+  { key: 'APPOINT_ASK', label: 'นัดหมาย: ถามวันเวลา สถานที่ เบอร์โทร', to: 'ลูกค้า', category: 'CUSTOMER', section: 'MENU' },
+  { key: 'APPOINT_RECEIVED', label: 'นัดหมาย: ได้รับข้อมูลแล้ว', to: 'ลูกค้า', category: 'CUSTOMER', section: 'MENU' },
   { key: 'CUSTOMER_RETURN_REMINDER', label: 'แจ้งเตือนกำหนดคืน', to: 'ลูกค้า', category: 'CUSTOMER', section: 'REMIND' },
   { key: 'CUSTOMER_DUE_TODAY', label: 'แจ้งเตือนครบกำหนดคืนวันนี้', to: 'ลูกค้า', category: 'CUSTOMER', section: 'REMIND' },
   { key: 'CUSTOMER_OVERDUE', label: 'แจ้งเตือนเกินกำหนดคืน', to: 'ลูกค้า', category: 'CUSTOMER', section: 'REMIND' },

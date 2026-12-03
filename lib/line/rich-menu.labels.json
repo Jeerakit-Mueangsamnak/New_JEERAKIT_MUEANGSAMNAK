@@ -17,8 +17,8 @@
           "label": "สอบถามราคา"
         },
         {
-          "id": "preorder",
-          "label": "สอบถามสั่งสินค้าล่วงหน้า"
+          "id": "appoint",
+          "label": "นัดหมาย"
         },
         {
           "id": "register",
@@ -37,7 +37,7 @@
     {
       "kind": "CUSTOMER",
       "label": "ลูกค้า",
-      "cols": 2,
+      "cols": 4,
       "rows": 2,
       "colour": "#1d4ed8",
       "items": [
@@ -50,12 +50,28 @@
           "label": "ชำระเงิน / แนบสลิป"
         },
         {
+          "id": "appoint",
+          "label": "นัดหมาย"
+        },
+        {
           "id": "return",
           "label": "แจ้งนัดส่งคืนสินค้า"
         },
         {
+          "id": "catalog",
+          "label": "ดูรายการสินค้า"
+        },
+        {
+          "id": "price",
+          "label": "สอบถามราคา"
+        },
+        {
           "id": "contact",
           "label": "ติดต่อเจ้าหน้าที่"
+        },
+        {
+          "id": "info",
+          "label": "ข้อมูลร้านและเวลาทำการ"
         }
       ]
     },

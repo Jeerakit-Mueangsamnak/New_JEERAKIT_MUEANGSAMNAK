@@ -2,8 +2,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react'
 import { AlertCircle, Camera, CheckCircle2, Loader2, X } from 'lucide-react'
 import { COMMAND_BUTTON_SIZE_CLASSES, BUTTON_FUNCTION_COLOURS } from '@/components/common/ActionButton'
-import { NumericInput } from '@/components/common/NumericInput'
-import { SETTINGS_INPUT, SETTINGS_LABEL } from '@/features/settings/components/settings-ui'
 import { postLiff, useLiff } from '@/lib/line/use-liff'
 import { shrinkPhoto } from '@/lib/line/shrink-photo'
 import { formatPromptPayNumber, promptPayPayload } from '@/lib/promptpay'
@@ -11,7 +9,8 @@ import { qrDataUrl } from '@/lib/qr-code'
 
 /**
  * Pay form inside LINE (owner 2026-11-25), from the bill card: https://liff.line.me/<id>/pay?bill=<bill id>[&tab=slip].
- * The shop's PromptPay QR for what is still owed, and a slip to send. The slip waits for the shop: nothing is paid
+ * The shop's PromptPay QR for what is still owed, and a slip to send (its amount is read from the picture on the
+ * server, owner 2026-12-04: nothing is typed). The slip waits for the shop: nothing is paid
  * until the shop checks it, and the answer comes back in this LINE chat.
  */
 
@@ -37,7 +36,6 @@ export default function LiffPayPage() {
   const [error, setError] = useState('')
   const [qr, setQr] = useState<string | null>(null)
   const [photo, setPhoto] = useState<string | null>(null)
-  const [amount, setAmount] = useState<number | ''>('')
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState('')
   const [sent, setSent] = useState(false)
@@ -57,7 +55,6 @@ export default function LiffPayPage() {
     void postLiff<Answer>(opened.liff, '/api/line/liff-pay', { action: 'LOAD', billId }).then((r) => {
       if (!r.ok) return setError(r.message || 'เปิดบิลไม่สำเร็จ')
       take(r)
-      if (r.bill) setAmount(r.bill.balance_due > 0 ? r.bill.balance_due : '')
     })
   }, [opened, billId, take])
 
@@ -86,11 +83,9 @@ export default function LiffPayPage() {
     e.preventDefault()
     if (opened.phase !== 'ready' || busy || !form) return
     if (!photo) return setMessage('กรุณาแนบรูปสลิป')
-    if (amount === '' || amount <= 0) return setMessage('กรุณาใส่ยอดที่โอน')
-    if (amount > form.bill.balance_due) return setMessage(`ยอดที่โอนต้องไม่เกินยอดค้าง ${money(form.bill.balance_due)} บาท`)
     setBusy(true)
     setMessage('')
-    const r = await postLiff<Answer>(opened.liff, '/api/line/liff-pay', { action: 'SLIP', billId, amount, photo })
+    const r = await postLiff<Answer>(opened.liff, '/api/line/liff-pay', { action: 'SLIP', billId, photo })
     setBusy(false)
     if (!r.ok) return setMessage(r.message || 'ส่งสลิปไม่สำเร็จ')
     take(r)
@@ -181,10 +176,6 @@ export default function LiffPayPage() {
                 <Camera className="w-4 h-4" /> เลือกรูปสลิป
               </button>
             )}
-            <div>
-              <label className={SETTINGS_LABEL} htmlFor="pay-amount">ยอดที่โอน (บาท)</label>
-              <NumericInput id="pay-amount" value={amount} onChange={(v) => setAmount(v === '' ? '' : Number(v))} min={0} allowDecimals className={SETTINGS_INPUT} />
-            </div>
             {message && <p className="text-xs font-bold text-red-700 dark:text-red-400">{message}</p>}
             <button type="submit" disabled={busy} className={`${COMMAND_BUTTON_SIZE_CLASSES} w-full !h-11 flex items-center gap-2 bg-[#06C755] text-white justify-center disabled:opacity-60`}>
               {busy && <Loader2 className="w-4 h-4 animate-spin" />} ส่งสลิป

@@ -33,6 +33,7 @@ export const LINE_AUDIT_ACTION: Record<string, string> = {
   LINE_RESTRICTION_REVOKE: 'ยกเลิกการระงับ',
   LINE_RESTRICTION_AUTO: 'ระงับอัตโนมัติ',
   LINE_RETURN_REQUEST: 'ลูกค้าขอนัดส่งคืนสินค้า',
+  LINE_APPOINT_REQUEST: 'ลูกค้าขอนัดหมาย',
   LINE_RICH_MENU_PUBLISH: 'ใช้งานเมนู LINE',
   LINE_RICH_MENU_CLEAR: 'ลบเมนู LINE',
   LINE_RICH_MENU_DESIGN_SAVE: 'แก้ไขเมนู LINE',

@@ -62,7 +62,9 @@ export async function drawRichMenu(canvas: HTMLCanvasElement, kind: RichMenuKind
   ctx.fillStyle = grid.colour
   ctx.fillRect(0, 0, width, height)
   const cellW = Math.floor(width / grid.cols)
-  const baseSize = grid.cols === 3 ? 118 : 138
+  // same sizes as scripts/generate-rich-menu-images.mjs (4 across = the customer menu, owner 2026-12-04)
+  const baseSize = grid.cols >= 4 ? 96 : grid.cols === 3 ? 118 : 138
+  const sidePadding = grid.cols >= 4 ? 50 : SIDE_PADDING
 
   cells.forEach((cell, i) => {
     const col = i % grid.cols
@@ -88,7 +90,7 @@ export async function drawRichMenu(canvas: HTMLCanvasElement, kind: RichMenuKind
       ctx.font = `700 ${size}px ${FONT}`
       ctx.textAlign = 'center'
       ctx.textBaseline = 'middle'
-      const lines = wrap(ctx, label, w - SIDE_PADDING * 2)
+      const lines = wrap(ctx, label, w - sidePadding * 2)
       const lineH = size * 1.25
       const blockH = lines.length * lineH
       let top: number

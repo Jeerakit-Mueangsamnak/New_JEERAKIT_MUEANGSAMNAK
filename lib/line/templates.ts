@@ -89,6 +89,8 @@ export const LINE_TEMPLATES = {
   RETURN_REQUEST_OWNER: { text: 'ลูกค้าขอนัดส่งคืนสินค้าทาง LINE: {ชื่อลูกค้า} บิล {เลขบิล} ตอบนัดวันเวลาในแชตของลูกค้า', vars: ['ชื่อลูกค้า', 'เลขบิล'] },
   RETURN_REQUEST_NO_BILL: { text: 'ไม่พบสินค้าที่ต้องส่งคืน หากมีข้อสงสัยติดต่อ {ชื่อร้าน} โทร {เบอร์โทรร้าน}', vars: ['ชื่อร้าน', 'เบอร์โทรร้าน'] },
   OWNER_ORDER_HOWTO: { text: 'สั่งงานพนักงาน: พิมพ์ #สั่งงาน ชื่อพนักงาน รายละเอียดงาน หรือกดปุ่มด้านล่างเพื่อเปิดหน้าสั่งงานในแอป', vars: [] },
+  APPOINT_ASK: { text: 'กรุณาพิมพ์วันเวลาที่ต้องการนัดหมาย สถานที่จัดส่ง และเบอร์โทร ในข้อความเดียว', vars: [] },
+  APPOINT_RECEIVED: { text: 'ได้รับข้อมูลนัดหมายแล้ว เจ้าหน้าที่จะโทรกลับเพื่อยืนยัน ({ชื่อร้าน})', vars: ['ชื่อร้าน'] },
   MENU_NOTHING: { text: 'ตอนนี้ไม่มีรายการ', vars: [] },
   MENU_NOT_ALLOWED: { text: 'เมนูนี้ใช้ได้เฉพาะบัญชีที่ร้านยืนยันแล้ว หากต้องการผูกบัญชีติดต่อร้าน', vars: [] },
 } as const satisfies Record<string, { text: string; vars: readonly string[] }>
@@ -155,10 +157,10 @@ export const SWITCHABLE_TEMPLATES: ReadonlySet<LineTemplateKey> = new Set<LineTe
   ...CARD_DEFAULT_KEYS,
   'LINK_SUCCESS', 'LINK_INVALID', 'LINK_EXPIRED', 'LINK_LOCKED', 'LINK_TAKEN',
   'REGISTER_RETRY', 'REGISTER_PHONE_TAKEN', 'REGISTER_PENDING', 'REGISTER_HOWTO',
-  'SHOP_INFO', 'CONTACT_SHOP', 'PRICE_INQUIRY_REPLY', 'PREORDER_INQUIRY_REPLY', 'CATALOG_INTRO', 'CATALOG_ITEMS_INTRO', 'CATALOG_EMPTY',
+  'SHOP_INFO', 'PRICE_INQUIRY_REPLY', 'PREORDER_INQUIRY_REPLY', 'CATALOG_INTRO', 'CATALOG_ITEMS_INTRO', 'CATALOG_EMPTY',
   'TASK_ACCEPTED', 'TASK_DONE', 'TASK_NOT_ALLOWED', 'TASK_ACCEPT_FIRST',
   'OWNER_SUMMARY', 'OWNER_TASK_SENT', 'OWNER_COMMAND_HELP', 'OWNER_COMMAND_FAILED',
-  'RETURN_REQUEST_REPLY', 'RETURN_REQUEST_NO_BILL', 'MENU_NOTHING', 'MENU_NOT_ALLOWED',
+  'RETURN_REQUEST_REPLY', 'RETURN_REQUEST_NO_BILL', 'MENU_NOTHING', 'MENU_NOT_ALLOWED', 'APPOINT_ASK', 'APPOINT_RECEIVED',
 ])
 
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v)

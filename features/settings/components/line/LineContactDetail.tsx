@@ -11,6 +11,7 @@ import { createClient } from '@/lib/supabase/client'
 import {
   approveLineRegister,
   confirmLineContactReview,
+  listLineAppointRequests,
   listLineAudit,
   listLineChatImages,
   listLineRestrictions,
@@ -21,6 +22,7 @@ import {
   rejectLineContact,
   sendLineContactMessage,
   unlinkLineContact,
+  type LineAppointRequest,
   type LineAuditRow,
   type LinePerson,
 } from '@/app/actions/line'
@@ -107,6 +109,8 @@ export function LineContactDetail({ person: p, isOwner, onClose, onChanged }: { 
   const [history, setHistory] = useState<LineAuditRow[] | null>(null)
   // pictures this person sent in the chat (owner 2026-12-03): house plans, site photos, slips
   const [pictures, setPictures] = useState<string[]>([])
+  // appointment requests typed after นัดหมาย (owner 2026-12-04): the shop calls back
+  const [appoints, setAppoints] = useState<LineAppointRequest[]>([])
 
   // The customer the typed phone matched (for the shop's hint) and the last messages to this person: two small reads.
   useEffect(() => {
@@ -122,8 +126,9 @@ export function LineContactDetail({ person: p, isOwner, onClose, onChanged }: { 
       }
       const { data: sent } = await db.from('line_deliveries').select('id, template_key, status, created_at').eq('contact_id', p.id).order('created_at', { ascending: false }).limit(8)
       if (alive) setDeliveries((sent as DeliveryLite[] | null) ?? [])
-      const pics = await listLineChatImages(p.id)
+      const [pics, asks] = await Promise.all([listLineChatImages(p.id), listLineAppointRequests(p.id)])
       if (alive && pics.success) setPictures((pics.data ?? []).map((x) => x.image_path))
+      if (alive && asks.success) setAppoints(asks.data ?? [])
       if (isOwner) {
         const [r, limits] = await Promise.all([listLineAudit(0, p.id), listLineRestrictions(p.id)])
         if (alive && r.success) setHistory(r.data ?? [])
@@ -311,6 +316,19 @@ export function LineContactDetail({ person: p, isOwner, onClose, onChanged }: { 
               {p.register_note && <Row label="ข้อความจากร้าน / เหตุผล">{p.register_note}</Row>}
               {p.unlink_reason && <Row label="เหตุผลที่ยกเลิกผูก">{p.unlink_reason}</Row>}
             </div>
+            {appoints.length > 0 && (
+              <div>
+                <h4 className="font-bold text-slate-900 dark:text-slate-100 mb-1">ขอนัดหมายทาง LINE (ล่าสุด {appoints.length} รายการ)</h4>
+                <ul className="space-y-1">
+                  {appoints.map((a) => (
+                    <li key={a.id} className="rounded-lg border border-slate-200 dark:border-slate-700 px-2 py-1.5">
+                      <p className="tabular-nums text-slate-600 dark:text-slate-400">{thaiDateTime(a.created_at)}</p>
+                      <p className="font-semibold text-slate-900 dark:text-slate-100 whitespace-pre-wrap break-words">{a.body}</p>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
             {pictures.length > 0 && (
               <div>
                 <h4 className="font-bold text-slate-900 dark:text-slate-100 mb-1">รูปที่ส่งมาทาง LINE (ล่าสุด {pictures.length} รูป)</h4>

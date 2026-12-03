@@ -56,7 +56,6 @@ function actionOf(id: string, label: string, ctx: RichMenuContext): RichMenuActi
   switch (id) {
     case 'catalog':
     case 'price':
-    case 'preorder':
       return press({ a: 'home' })
     case 'register':
       return ctx.registerUrl ? { type: 'uri', uri: ctx.registerUrl } : press({ a: 'register' })
@@ -64,6 +63,9 @@ function actionOf(id: string, label: string, ctx: RichMenuContext): RichMenuActi
       return press({ a: 'contact' })
     case 'info':
       return press({ a: 'info' })
+    // นัดหมาย (owner 2026-12-04): anyone; the chat asks for the details
+    case 'appoint':
+      return press({ a: 'appoint' })
     // the menus by role (owner 2026-11-26): lib/line/role-menu.ts answers them
     case 'bills':
     case 'pay':

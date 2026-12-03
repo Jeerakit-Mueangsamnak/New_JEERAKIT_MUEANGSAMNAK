@@ -26,9 +26,9 @@ try {
       .join('')
     const html = `<!doctype html><html><head><meta charset="utf-8"><style>
       html,body{margin:0;padding:0;background:${m.colour}}
-      .grid{width:${WIDTH}px;height:${height}px;display:grid;grid-template-columns:repeat(${m.cols},1fr);grid-template-rows:repeat(${m.rows},${ROW}px)}
-      .cell{display:flex;align-items:center;justify-content:center;text-align:center;padding:0 90px;box-sizing:border-box;
-        border:6px solid rgba(255,255,255,.55);color:#fff;font:700 ${m.cols === 3 ? 118 : 138}px/1.25 "Leelawadee UI","Tahoma","Noto Sans Thai","Segoe UI",sans-serif}
+      .grid{width:${WIDTH}px;height:${height}px;display:grid;grid-template-columns:repeat(${m.cols},minmax(0,1fr));grid-template-rows:repeat(${m.rows},${ROW}px)}
+      .cell{display:flex;align-items:center;justify-content:center;text-align:center;padding:0 ${m.cols >= 4 ? 50 : 90}px;box-sizing:border-box;
+        border:6px solid rgba(255,255,255,.55);color:#fff;font:700 ${m.cols >= 4 ? 96 : m.cols === 3 ? 118 : 138}px/1.25 "Leelawadee UI","Tahoma","Noto Sans Thai","Segoe UI",sans-serif}
     </style></head><body><div class="grid">${cells}</div></body></html>`
     const page = await browser.newPage({ viewport: { width: WIDTH, height }, deviceScaleFactor: 1 })
     await page.setContent(html)

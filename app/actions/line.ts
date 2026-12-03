@@ -1222,6 +1222,17 @@ export async function listLineChatImages(contactId: string) {
   return callRpc<LineChatImage[]>('line_chat_images_list', { p_contact_id: contactId })
 }
 
+/** The appointment requests one LINE person typed after นัดหมาย (owner 2026-12-04), newest first. */
+export interface LineAppointRequest {
+  id: string
+  body: string
+  created_at: string
+}
+export async function listLineAppointRequests(contactId: string) {
+  if (!UUID.test(contactId)) return bad('คำขอไม่สมบูรณ์ กรุณาลองใหม่')
+  return callRpc<LineAppointRequest[]>('line_appointment_requests_list', { p_contact_id: contactId })
+}
+
 /** A 5-minute link to the slip picture (the bucket lets members with the bills menu read it). */
 export async function getLineSlipImageUrl(path: string | null): Promise<LineActionResult<string>> {
   if (!path || !/^[0-9a-f-]{36}\/[0-9a-f-]{36}\.(jpg|png|webp)$/.test(path)) return bad('ไม่พบรูปสลิป')

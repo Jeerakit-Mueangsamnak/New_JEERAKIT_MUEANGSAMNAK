@@ -7,6 +7,8 @@ import { parseRegisterText } from './register'
 import { handleChatImage, handleChatImagePostback, parseImagePostback, type ChatImageStore } from './chat-images'
 import type { ImageReading } from './image-ai'
 import {
+  APPOINT_MARKER,
+  appointAskReply,
   categoriesMessages,
   contactReply,
   inquiryReply,
@@ -114,6 +116,8 @@ export interface WebhookStore extends Partial<MenuStore>, Partial<ChatImageStore
   ownerSummary?(lineUserId: string): Promise<OwnerSummary>
   ownerTaskResolve?(lineUserId: string, text: string): Promise<OwnerTaskResolve>
   ownerTaskCreate?(input: { lineUserId: string; eventId: string; taskId: string; assigneeId: string; title: string; messages: LineMessage[] }): Promise<{ result: string; task_id?: string; duplicate?: boolean }>
+  /** นัดหมาย (owner 2026-12-04): this text is the request when the person pressed นัดหมาย (marker) in the last 30 minutes. */
+  appointRequest?(lineUserId: string, text: string, marker: string): Promise<{ result: 'OK' | 'NOT_WAITING' | 'INVALID_INPUT' }>
 }
 
 export interface OwnerSummary {
@@ -398,6 +402,18 @@ const chatImageDeps = (deps: WebhookDeps) => ({
   afterQueued: deps.afterQueued,
 })
 
+/**
+ * นัดหมาย (owner 2026-12-04): a text right after the นัดหมาย button is the request (kept for the shop, the shop is told);
+ * the chat says the shop will call. False = not waiting for one: the text goes on as usual.
+ */
+async function handleAppointText(ev: ParsedEvent, text: string, deps: WebhookDeps, repliers: WebhookRepliers): Promise<boolean> {
+  if (!deps.store.appointRequest || text.trim().startsWith('#')) return false
+  const r = await deps.store.appointRequest(ev.lineUserId, text, APPOINT_MARKER)
+  if (r.result !== 'OK') return false
+  await repliers.reply(ev.replyToken, 'APPOINT_RECEIVED', { ชื่อร้าน: deps.shopName })
+  return true
+}
+
 /** Acts on one parsed event (already recorded once); the kinds we do not act on stay in the inbox. */
 async function dispatchEvent(ev: ParsedEvent, rec: RecordedEvent, deps: WebhookDeps, repliers: WebhookRepliers): Promise<void> {
   if (ev.kind === 'TEXT' && ev.text) {
@@ -407,6 +423,8 @@ async function dispatchEvent(ev: ParsedEvent, rec: RecordedEvent, deps: WebhookD
       if (r.result === 'LINKED_STAFF' || r.result === 'LINKED_CUSTOMER') {
         await repliers.reply(ev.replyToken, 'LINK_SUCCESS', { ชื่อ: ('name' in r && r.name) || '-', ชื่อร้าน: deps.shopName })
       } else if (LINK_REPLY[r.result]) await repliers.reply(ev.replyToken, LINK_REPLY[r.result], { ชื่อร้าน: deps.shopName })
+    } else if (await handleAppointText(ev, ev.text, deps, repliers)) {
+      // the appointment details this person was just asked for (owner 2026-12-04)
     } else if (!code && rec.status !== 'LINKED') {
       await handleRegisterText(ev, ev.text, deps, { reply: repliers.reply })
     } else if (rec.status === 'LINKED' && ev.text.trim().startsWith('#')) {
@@ -533,6 +551,8 @@ export async function handleCatalogPostback(ev: ParsedEvent, action: CatalogActi
       return send(() => [shopInfoReply(ctx)])
     case 'register':
       return send(() => [registerHowtoReply(ctx)])
+    case 'appoint':
+      return send(() => [appointAskReply(ctx)])
     case 'home':
       return home()
     case 'cat': {

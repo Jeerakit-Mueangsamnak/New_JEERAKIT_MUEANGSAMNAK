@@ -1,13 +1,14 @@
 import { liffText, readLiffRequest } from '@/lib/line/liff-request'
 import { createSupabaseLineStore, type LiffPayForm } from '@/lib/line/supabase-store'
 import { decodeJobPhoto } from '@/lib/line/job-photos'
+import { readImage } from '@/lib/line/image-ai'
 import { textMessage } from '@/lib/line/templates'
 import { processOutbox } from '@/lib/line/outbox'
 import { createLineProvider, lineDeliveryMode } from '@/lib/line/provider'
 
 /**
  * Pay form in LINE (LIFF, owner 2026-11-25), from the bill card's ชำระเงิน / แนบสลิป buttons. LOAD = the bill, the
- * shop's PromptPay / account and the slips sent; SLIP = one slip picture + the amount. Public: the LINE ID token
+ * shop's PromptPay / account and the slips sent; SLIP = one slip picture (the amount is read from it). Public: the LINE ID token
  * (checked with LINE) proves the person, and the database answers only for that bill's own checked customer.
  * Opening the form (ชำระเงิน) is a waiting item on สลิปรอตรวจ too, so the shop checks the bank even without a picture
  * (owner 2026-12-02); a slip sent later fills that item. A slip never takes money by itself: a member approves it.
@@ -19,7 +20,7 @@ const MESSAGES: Record<string, string> = {
   SUSPENDED: 'สิทธิ์การใช้งานนี้ถูกระงับ กรุณาติดต่อร้าน',
   NOT_FOUND: 'ไม่พบบิลนี้ หรือ LINE นี้ยังไม่ได้ผูกกับลูกค้าของบิลนี้',
   NOT_PAYABLE: 'บิลนี้ไม่มียอดค้างชำระแล้ว',
-  INVALID_INPUT: 'กรุณาแนบรูปสลิป (ไม่เกิน 2 MB) และใส่ยอดที่โอนไม่เกินยอดค้าง',
+  INVALID_INPUT: 'กรุณาแนบรูปสลิป (ไม่เกิน 2 MB)',
   TOO_MANY: 'มีสลิปรอร้านตรวจหลายใบแล้ว กรุณารอร้านตรวจก่อน',
 }
 const fail = (result: string, status: number) => Response.json({ ok: false, result, message: MESSAGES[result] ?? 'ทำรายการไม่สำเร็จ' }, { status })
@@ -51,10 +52,19 @@ export async function POST(request: Request): Promise<Response> {
       return answer(form)
     }
 
-    const amount = typeof body.amount === 'number' ? Math.round(body.amount * 100) / 100 : Number.NaN
     const photo = decodeJobPhoto(body.photo)
-    if (!photo || !Number.isFinite(amount) || amount <= 0) return fail('INVALID_INPUT', 400)
+    if (!photo) return fail('INVALID_INPUT', 400)
     if (!form.bill.payable) return fail('NOT_PAYABLE', 409)
+    // the amount is read from the slip (owner 2026-12-04: the QR is made for what is owed, nothing is typed);
+    // not read, or more than is owed = what is owed
+    const owed = form.bill.balance_due
+    let read: number | null = null
+    try {
+      read = (await readImage({ bytes: photo.bytes, contentType: photo.type }))?.amount ?? null
+    } catch {
+      read = null
+    }
+    const amount = read !== null && read > 0 && read <= owed ? read : owed
 
     path = `${billId}/${crypto.randomUUID()}.${photo.ext}`
     await store.uploadSlip(path, photo.bytes, photo.type)

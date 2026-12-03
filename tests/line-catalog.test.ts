@@ -125,7 +125,7 @@ describe('chat menu and answers', () => {
     const noForm = mainMenuMessages(ctx)
     assertValidMessages(noForm)
     const labels = actionsOf(noForm[0]).map((a) => a.label)
-    for (const l of ['ดูรายการสินค้า', 'สอบถามราคา', 'สอบถามสั่งล่วงหน้า', 'ลงทะเบียน / ผูกบัญชี', 'ติดต่อร้าน', 'ข้อมูลร้าน/เวลาทำการ']) expect(labels).toContain(l)
+    for (const l of ['ดูรายการสินค้า', 'สอบถามราคา', 'นัดหมาย', 'ลงทะเบียน / ผูกบัญชี', 'ติดต่อร้าน', 'ข้อมูลร้าน/เวลาทำการ']) expect(labels).toContain(l)
     expect(actionsOf(noForm[0]).find((a) => a.label === 'ลงทะเบียน / ผูกบัญชี')?.data).toBeTruthy()
     const withForm = mainMenuMessages({ ...ctx, registerUrl: 'https://liff.line.me/123/register' })
     expect(actionsOf(withForm[0]).find((a) => a.label === 'ลงทะเบียน / ผูกบัญชี')?.uri).toBe('https://liff.line.me/123/register')
@@ -210,7 +210,10 @@ describe('webhook: the product list for someone nobody has confirmed', () => {
 
   it('ติดต่อร้าน / ข้อมูลร้าน / ลงทะเบียน / เมนูหลัก all answer', async () => {
     const s = store()
-    expect(((await press(catalogData({ a: 'contact' }), s)).replied[0].messages[0] as { text: string }).text).toContain('081-234-5678')
+    // ติดต่อร้าน (owner 2026-12-04): the shop's text with a button that calls the shop
+    const contact = (await press(catalogData({ a: 'contact' }), s)).replied[0].messages[0]
+    expect(JSON.stringify(contact)).toContain('081-234-5678')
+    expect(actionsOf(contact)).toContainEqual(expect.objectContaining({ label: 'โทรหาร้าน', uri: 'tel:0812345678' }))
     expect(((await press(catalogData({ a: 'info' }), s)).replied[0].messages[0] as { text: string }).text).toContain('ร้านเอ')
     expect(((await press(catalogData({ a: 'register' }), s)).replied[0].messages[0] as { text: string }).text).toContain('เบอร์โทร')
     expect(actionsOf((await press(catalogData({ a: 'main' }), s)).replied[0].messages[0]).length).toBeGreaterThanOrEqual(6)

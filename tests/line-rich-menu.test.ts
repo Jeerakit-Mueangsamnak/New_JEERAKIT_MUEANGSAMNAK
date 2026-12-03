@@ -47,11 +47,13 @@ describe('the four menus', () => {
     expect(richMenuItems('GENERAL', ctx).map((i) => i.label)).toEqual([
       'ดูรายการสินค้า',
       'สอบถามราคา',
-      'สอบถามสั่งสินค้าล่วงหน้า',
+      'นัดหมาย',
       'ลงทะเบียน / ผูกบัญชี',
       'ติดต่อร้าน',
       'ข้อมูลร้านและเวลาทำการ',
     ])
+    // นัดหมาย (owner 2026-12-04, in place of สอบถามสั่งสินค้าล่วงหน้า): the chat asks for the details
+    expect(richMenuItems('GENERAL', ctx).find((i) => i.id === 'appoint')?.action).toMatchObject({ type: 'postback', data: 'kind=catalog&a=appoint' })
     expect(richMenuItems('GENERAL', ctx).find((i) => i.id === 'register')?.action.type).toBe('postback')
     expect(richMenuItems('GENERAL', { ...ctx, registerUrl: 'https://liff.line.me/1/register' }).find((i) => i.id === 'register')?.action).toEqual({ type: 'uri', uri: 'https://liff.line.me/1/register' })
   })

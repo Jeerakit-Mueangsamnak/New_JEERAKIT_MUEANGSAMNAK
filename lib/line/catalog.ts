@@ -1,5 +1,5 @@
-import { cardBubble, cardMessage, carouselMessage, type FlexButton, type FlexRow } from './flex'
-import { textMessage, type TemplateOverrides } from './templates'
+import { cardBubble, cardMessage, carouselMessage, telUrl, type FlexButton, type FlexRow } from './flex'
+import { renderTemplate, templateCardMessage, textMessage, TEMPLATE_CARDS_KEY, type TemplateOverrides } from './templates'
 import { type LineMessage } from './types'
 
 /**
@@ -42,6 +42,7 @@ export type CatalogAction =
   | { a: 'contact' }
   | { a: 'info' }
   | { a: 'register' }
+  | { a: 'appoint' }
 
 export function catalogData(action: CatalogAction): string {
   const params: Record<string, string> = { kind: 'catalog', a: action.a }
@@ -59,7 +60,7 @@ export function parseCatalogPostback(data: string | null | undefined): CatalogAc
   const q = new URLSearchParams(data)
   if (q.get('kind') !== 'catalog') return null
   const a = q.get('a')
-  if (a === 'main' || a === 'home' || a === 'contact' || a === 'info' || a === 'register') return { a }
+  if (a === 'main' || a === 'home' || a === 'contact' || a === 'info' || a === 'register' || a === 'appoint') return { a }
   if (a === 'cat') {
     const c = q.get('c') ?? ''
     const pg = Number(q.get('pg') ?? '0')
@@ -102,7 +103,7 @@ export function mainMenuMessages(ctx: CatalogContext): LineMessage[] {
   const buttons: FlexButton[] = [
     { ...nav({ a: 'home' }, 'ดูรายการสินค้า', 'ดูรายการสินค้า'), primary: true },
     nav({ a: 'home' }, 'สอบถามราคา', 'สอบถามราคา'),
-    nav({ a: 'home' }, 'สอบถามสั่งล่วงหน้า', 'สอบถามสั่งสินค้าล่วงหน้า'),
+    nav({ a: 'appoint' }, 'นัดหมาย', 'นัดหมาย'),
     ctx.registerUrl ? { label: 'ลงทะเบียน / ผูกบัญชี', uri: ctx.registerUrl } : nav({ a: 'register' }, 'ลงทะเบียน / ผูกบัญชี', 'ลงทะเบียน / ผูกบัญชี'),
     nav({ a: 'contact' }, 'ติดต่อร้าน', 'ติดต่อร้าน'),
     nav({ a: 'info' }, 'ข้อมูลร้าน/เวลาทำการ', 'ข้อมูลร้านและเวลาทำการ'),
@@ -156,6 +157,19 @@ export function inquiryReply(kind: 'price' | 'preorder', itemName: string, ctx: 
   return textMessage(kind === 'price' ? 'PRICE_INQUIRY_REPLY' : 'PREORDER_INQUIRY_REPLY', { รายการ: itemName }, ctx.templates)
 }
 
-export const contactReply = (ctx: CatalogContext): LineMessage => textMessage('CONTACT_SHOP', ctxVars(ctx), ctx.templates)
-export const shopInfoReply = (ctx: CatalogContext): LineMessage => textMessage('SHOP_INFO', ctxVars(ctx), ctx.templates)
+/** ติดต่อร้าน (owner 2026-12-04): the shop's text with a button that calls the shop (a card whenever the shop has a phone). */
+export function contactReply(ctx: CatalogContext): LineMessage {
+  const tel = telUrl(ctx.phone)
+  if (!tel) return textMessage('CONTACT_SHOP', ctxVars(ctx), ctx.templates)
+  const text = renderTemplate('CONTACT_SHOP', ctxVars(ctx), ctx.templates)
+  return templateCardMessage('CONTACT_SHOP', text, ctx.templates?.[TEMPLATE_CARDS_KEY], { title: ctx.shopName, buttons: [{ label: 'โทรหาร้าน', uri: tel, primary: true }] })
+}
+/**
+ * นัดหมาย (owner 2026-12-04): the press asks for the day / time, the delivery place and a phone in one message; the next
+ * text within 30 minutes is the request (line_appointment_request finds the press by this data in line_messages).
+ */
+export const APPOINT_MARKER = catalogData({ a: 'appoint' })
+export const appointAskReply = (ctx: CatalogContext): LineMessage => textMessage('APPOINT_ASK', {}, ctx.templates)
+
+export const shopInfoReply =(ctx: CatalogContext): LineMessage => textMessage('SHOP_INFO', ctxVars(ctx), ctx.templates)
 export const registerHowtoReply = (ctx: CatalogContext): LineMessage => textMessage('REGISTER_HOWTO', {}, ctx.templates)
