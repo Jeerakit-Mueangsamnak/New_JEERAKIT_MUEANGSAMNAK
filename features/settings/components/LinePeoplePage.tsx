@@ -290,10 +290,17 @@ export function LinePeoplePage() {
     <span className="min-w-5 h-5 px-1.5 rounded-full grid place-items-center text-[10px] font-bold tabular-nums bg-amber-500 text-slate-900">{n}</span>
   )
   const tabClass = (on: boolean) => `${TAB_BUTTON_BASE_CLASSES} ${on ? TAB_BUTTON_ACTIVE_CLASSES : TAB_BUTTON_INACTIVE_CLASSES}`
-  function tabRow<T extends string>(label: string, items: ReadonlyArray<{ id: T; label: string; icon?: ReactNode }>, value: T | null, onPick: (id: T) => void) {
+  function tabRow<T extends string>(
+    label: string,
+    items: ReadonlyArray<{ id: T; label: string; icon?: ReactNode }>,
+    value: T | null,
+    onPick: (id: T) => void,
+    /** a tab drawn as something else while it is picked (การแจ้งเตือน: its own dropdown, like สมาชิก) */
+    picked?: (id: T) => ReactNode | null,
+  ) {
     return (
       <div role="tablist" aria-label={label} className={TAB_CONTAINER_CLASSES}>
-        {items.map((it) => (
+        {items.map((it) => (value === it.id && picked?.(it.id)) || (
           <button key={it.id} type="button" role="tab" aria-selected={value === it.id} onClick={() => onPick(it.id)} className={tabClass(value === it.id)}>
             {it.icon}
             {it.label}
@@ -306,18 +313,19 @@ export function LinePeoplePage() {
   const subRow =
     tab === 'SETTINGS' ? (
       <>
-        {tabRow('ตั้งค่า LINE', SETTINGS_PAGES, settingsPage, setSettingsPage)}
-        {/* การแจ้งเตือน: who is set up, picked from a dropdown (owner 2026-12-02) */}
-        {settingsPage === 'NOTICES' && (
-          <div className="w-60 max-w-full">
-            <CustomSelect
-              value={noticePage}
-              ariaLabel="การแจ้งเตือนของ"
-              buttonClassName={TAB_BUTTON_BASE_CLASSES}
-              onChange={(v) => setNoticePage(v as NoticePage)}
-              options={NOTICE_PAGES.map((p) => ({ value: p.id, label: `แจ้งเตือน · ${p.label}` }))}
-            />
-          </div>
+        {/* การแจ้งเตือน: the tab itself becomes the choice of who is set up, like สมาชิก (owner 2026-12-04) */}
+        {tabRow('ตั้งค่า LINE', SETTINGS_PAGES, settingsPage, setSettingsPage, (id) =>
+          id === 'NOTICES' ? (
+            <div key={id} role="tab" aria-selected data-line-settings-tab={id} className="w-60 max-w-full shrink-0">
+              <CustomSelect
+                value={noticePage}
+                ariaLabel="การแจ้งเตือนของ"
+                buttonClassName={TAB_BUTTON_BASE_CLASSES}
+                onChange={(v) => setNoticePage(v as NoticePage)}
+                options={NOTICE_PAGES.map((p) => ({ value: p.id, label: `แจ้งเตือน · ${p.label}` }))}
+              />
+            </div>
+          ) : null,
         )}
         {settingsPage === 'HISTORY' && tabRow('ประวัติ', HISTORY_PAGES, historyPage, setHistoryPage)}
       </>

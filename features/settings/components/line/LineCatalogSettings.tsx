@@ -3,10 +3,11 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { NumericInput } from '@/components/common/NumericInput'
 import { useToast } from '@/components/common/Toast'
-import { ActionButton } from '@/components/common/ActionButton'
+import { ActionButton, TABLE_LINE_COLOUR_CLASSES } from '@/components/common/ActionButton'
+import { DATA_TABLE_THEAD_CLASSES } from '@/components/common/DataTableFrame'
 import { getLineCatalogAdmin, saveLineCatalog, type LineCatalogCategory, type LineCatalogProduct } from '@/app/actions/line'
 import { LineChatPreview, type LineChatBubble } from '@/features/settings/components/LineChatPreview'
-import { LineBlockTitle, LineEditorLayout, LineListEmpty } from '@/features/settings/components/LineEditorLayout'
+import { LineEditorLayout, LineListEmpty } from '@/features/settings/components/LineEditorLayout'
 import { SETTINGS_ROW_NUMBER, SettingsSwitch } from '@/features/settings/components/SettingsRows'
 import { CardSaveButtons } from '@/features/settings/components/SettingsCards'
 import { useLeaveGuard } from '@/features/settings/hooks/useLeaveGuard'
@@ -179,26 +180,33 @@ export function LineCatalogSettings() {
       listTitle="หมวดหมู่"
       list={list}
       listFooter={saved && <CardSaveButtons label="บันทึก" dirty={dirty} saving={saving} onSave={() => void save()} onCancel={reset} />}
+      workTitle={
+        selected ? (
+          <>
+            <span className="min-w-0 truncate">สินค้าในหมวด {selected.name}</span>
+            <span className="shrink-0 text-[11px] font-semibold text-slate-600 dark:text-slate-400 tabular-nums">
+              แสดง {selected.products.filter((p) => p.line_listed).length} จาก {selected.products.length} รายการ
+            </span>
+          </>
+        ) : (
+          'สินค้าในหมวด'
+        )
+      }
+      previewTitle="ตัวอย่างใน LINE"
       preview={<LineChatPreview shopName={shopName} caption={<b className="text-slate-800 dark:text-slate-200">คนที่เพิ่มเพื่อนจะเห็นแบบนี้</b>} bubbles={bubbles} />}
     >
       {selected ? (
         <>
-          <LineBlockTitle>
-            {selected.name}
-            <span className="text-[11px] font-semibold text-slate-600 dark:text-slate-400 tabular-nums">
-              แสดง {selected.products.filter((p) => p.line_listed).length} จาก {selected.products.length} รายการ
-            </span>
-          </LineBlockTitle>
           {selected.products.length === 0 ? (
             <p className="py-6 text-center text-xs text-slate-500 dark:text-slate-400">หมวดนี้ยังไม่มีสินค้า</p>
           ) : (
-            <div className="rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 overflow-hidden">
-              <div className="px-3 py-1.5 grid grid-cols-[minmax(0,1fr)_auto_auto] gap-3 items-center text-[10px] font-bold text-slate-600 dark:text-slate-400 border-b border-slate-200 dark:border-slate-700">
+            <div className={`rounded-xl border ${TABLE_LINE_COLOUR_CLASSES} bg-white dark:bg-slate-800 overflow-hidden`}>
+              <div className={`${DATA_TABLE_THEAD_CLASSES} px-3 py-2 grid grid-cols-[minmax(0,1fr)_auto_auto] gap-3 items-center text-xs border-b ${TABLE_LINE_COLOUR_CLASSES}`}>
                 <span>สินค้า</span>
                 <span className="w-10 text-center">แสดง</span>
                 <span className="w-10 text-center">ราคา</span>
               </div>
-              <ul className="divide-y divide-slate-200 dark:divide-slate-700">
+              <ul className="divide-y divide-[#acacad]">
                 {selected.products.map((p) => (
                   <li key={p.id} className="px-3 py-2 grid grid-cols-[minmax(0,1fr)_auto_auto] gap-3 items-center">
                     <span className="min-w-0">

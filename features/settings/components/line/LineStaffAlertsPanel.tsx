@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { ToggleLeft, ToggleRight } from 'lucide-react'
 import { ActionButton, TABLE_TOOLBAR_CLASSES } from '@/components/common/ActionButton'
 import { CustomSelect } from '@/components/common/CustomSelect'
@@ -21,7 +21,7 @@ import { renderTemplate } from '@/lib/line/templates'
 import { useSystemSettings } from '@/lib/contexts/SystemSettingsContext'
 import { CardSaveButtons } from '@/features/settings/components/SettingsCards'
 import { LineChatPreview } from '@/features/settings/components/LineChatPreview'
-import { LineEditorLayout, LineListEmpty, LineListGroup, LineSettingListItem } from '@/features/settings/components/LineEditorLayout'
+import { LineEditorLayout, LineListEmpty } from '@/features/settings/components/LineEditorLayout'
 import { LineRuleFields } from '@/features/settings/components/LineSchedulePanel'
 import { SettingsRow, SettingsRowsCard, SettingsSwitch } from '@/features/settings/components/SettingsRows'
 import { SETTINGS_HELPER } from '@/features/settings/components/settings-ui'
@@ -29,7 +29,7 @@ import { useLeaveGuard } from '@/features/settings/hooks/useLeaveGuard'
 
 /**
  * การแจ้งเตือน › พนักงานในระบบ / พนักงานนอกระบบ / เจ้าของ (owner 2026-12-02, migrations 20261202120000 + 20261202140000): pick one linked person,
- * switch each LINE notice on or off for that person (due dates with their own lead time / repeat), เปิดทั้งหมด /
+ * switch each LINE notice on or off for that person in its own row (owner 2026-12-04: settings on the left, the LINE preview of the row tapped on the right) (due dates with their own lead time / repeat), เปิดทั้งหมด /
  * ปิดทั้งหมด, คัดลอกจากคนอื่น, then บันทึก. A person nobody set up gets nothing (only the jobs sent to them).
  */
 
@@ -164,109 +164,73 @@ export function LineStaffAlertsPanel({ group }: { group: LineAlertGroup }) {
     const it = items.find((i) => i.key === key)
     return (group === 'STAFF' && it?.staffLabel) || it?.label || ''
   }
-  // the setting picked on the left: a notice, or (owner) the two shop switches, or (staff of the list) the jobs row
+  // the row picked for the preview on the right: a notice, or (owner) the two shop switches, or (staff of the list) the jobs row
   const pickedAlert = (items.some((i) => i.key === picked) ? picked : null) as LineAlertKey | null
-  const onOff = (on: boolean) => ({ status: on ? 'เปิด' : 'ปิด', on })
 
-  const list = (() => {
+  /** One setting in one row (owner 2026-12-04): its name, its time boxes under it, its switch at the end; a tap shows it on the right. */
+  const row = (key: string, label: string, control: ReactNode, fields?: ReactNode) => (
+    <div key={key} data-line-alert-row={key} onClick={() => setPicked(key)} onFocusCapture={() => setPicked(key)} className="cursor-pointer">
+      <SettingsRow label={label} active={picked === key} description={fields && <span className="mt-1 flex flex-wrap items-center gap-2">{fields}</span>}>
+        {control}
+      </SettingsRow>
+    </div>
+  )
+
+  const rows = (() => {
     if (loadError)
       return (
-        <li className="px-2.5 py-6 flex flex-col items-center gap-2 text-xs text-red-600 dark:text-red-400">
+        <div className="py-6 flex flex-col items-center gap-2 text-xs text-red-600 dark:text-red-400">
           <span>{loadError}</span>
           <ActionButton variant="neutral" onClick={() => void load()}>
             ลองใหม่
           </ActionButton>
-        </li>
+        </div>
       )
-    if (!people) return <LineListEmpty text="กำลังโหลด…" />
+    if (!people) return <ul><LineListEmpty text="กำลังโหลด…" /></ul>
     if (!person)
-      return <LineListEmpty text={group === 'MEMBERS' ? 'ยังไม่มีพนักงานในระบบที่ผูก LINE' : group === 'STAFF' ? 'ยังไม่มีพนักงานนอกระบบที่ผูก LINE' : 'ยังไม่มีเจ้าของที่ผูก LINE'} />
+      return (
+        <ul>
+          <LineListEmpty text={group === 'MEMBERS' ? 'ยังไม่มีพนักงานในระบบที่ผูก LINE' : group === 'STAFF' ? 'ยังไม่มีพนักงานนอกระบบที่ผูก LINE' : 'ยังไม่มีเจ้าของที่ผูก LINE'} />
+        </ul>
+      )
     return (
       <>
         {group === 'OWNERS' && (
-          <>
-            <LineListGroup title="แจ้งเตือนเจ้าของทาง LINE" />
-            <LineSettingListItem title="รับแจ้งเตือนทาง LINE" {...onOff(ownerOn)} active={picked === 'OWNER_MAIN'} onSelect={() => setPicked('OWNER_MAIN')} />
-            <LineSettingListItem
-              title="เจ้าของพิมพ์สั่งในแชต LINE"
-              {...onOff(settings.line.other.ownerCommands === true)}
-              active={picked === 'OWNER_COMMANDS'}
-              onSelect={() => setPicked('OWNER_COMMANDS')}
-            />
-          </>
+          <SettingsRowsCard title="แจ้งเตือนเจ้าของทาง LINE">
+            {row(
+              'OWNER_MAIN',
+              'รับแจ้งเตือนทาง LINE',
+              <SettingsSwitch label="รับแจ้งเตือนทาง LINE" checked={ownerOn} disabled={switchSaving} onChange={(on) => void setOther('ownerAlerts', { enabled: on }, 'รับแจ้งเตือนทาง LINE')} />,
+            )}
+            {row(
+              'OWNER_COMMANDS',
+              'เจ้าของพิมพ์สั่งในแชต LINE',
+              <SettingsSwitch
+                label="เจ้าของพิมพ์สั่งในแชต LINE"
+                checked={settings.line.other.ownerCommands === true}
+                disabled={switchSaving}
+                onChange={(on) => void setOther('ownerCommands', on, 'เจ้าของพิมพ์สั่งในแชต LINE')}
+              />,
+            )}
+          </SettingsRowsCard>
         )}
-        {group === 'STAFF' && (
-          <>
-            <LineListGroup title="งาน" />
-            <LineSettingListItem title="งานที่สั่งให้" status="ได้รับเสมอ" on active={picked === 'TASKS'} onSelect={() => setPicked('TASKS')} />
-          </>
-        )}
+        {group === 'STAFF' && <SettingsRowsCard title="งาน">{row('TASKS', 'งานที่สั่งให้', <span className={SETTINGS_HELPER}>ได้รับเสมอ</span>)}</SettingsRowsCard>}
         {LINE_ALERT_SECTIONS.map((section) => (
-          <li key={section.title}>
-            <ul className="flex flex-col gap-1">
-              <LineListGroup title={section.title} />
-              {section.items.map((it) => (
-                <LineSettingListItem
-                  key={it.key}
-                  title={labelOf(it.key)}
-                  {...onOff(draft[it.key]?.enabled === true)}
-                  active={picked === it.key}
-                  onSelect={() => setPicked(it.key)}
-                />
-              ))}
-            </ul>
-          </li>
+          <SettingsRowsCard key={section.title} title={section.title}>
+            {section.items.map((it) => {
+              const s = draft[it.key] ?? {}
+              const on = s.enabled === true
+              const label = labelOf(it.key)
+              return row(
+                it.key,
+                label,
+                <SettingsSwitch label={label} checked={on} onChange={(enabled) => setRule(it.key, { enabled })} />,
+                isRule(it.key) ? <LineRuleFields idPrefix={`line-alert-${it.key}`} ruleKey={it.key} setting={s} disabled={!on} onChange={(patch) => setRule(it.key, patch)} /> : undefined,
+              )
+            })}
+          </SettingsRowsCard>
         ))}
       </>
-    )
-  })()
-
-  const detail = (() => {
-    if (!person) return null
-    if (picked === 'OWNER_MAIN')
-      return (
-        <SettingsRowsCard title="รับแจ้งเตือนทาง LINE">
-          <SettingsRow label="รับแจ้งเตือนทาง LINE">
-            <SettingsSwitch label="รับแจ้งเตือนทาง LINE" checked={ownerOn} disabled={switchSaving} onChange={(on) => void setOther('ownerAlerts', { enabled: on }, 'รับแจ้งเตือนทาง LINE')} />
-          </SettingsRow>
-        </SettingsRowsCard>
-      )
-    if (picked === 'OWNER_COMMANDS')
-      return (
-        <SettingsRowsCard title="เจ้าของพิมพ์สั่งในแชต LINE">
-          <SettingsRow label="เจ้าของพิมพ์สั่งในแชต LINE">
-            <SettingsSwitch
-              label="เจ้าของพิมพ์สั่งในแชต LINE"
-              checked={settings.line.other.ownerCommands === true}
-              disabled={switchSaving}
-              onChange={(on) => void setOther('ownerCommands', on, 'เจ้าของพิมพ์สั่งในแชต LINE')}
-            />
-          </SettingsRow>
-        </SettingsRowsCard>
-      )
-    if (picked === 'TASKS')
-      return (
-        <SettingsRowsCard title="งานที่สั่งให้">
-          <SettingsRow label="งานที่สั่งให้">
-            <span className={SETTINGS_HELPER}>ได้รับเสมอ</span>
-          </SettingsRow>
-        </SettingsRowsCard>
-      )
-    if (!pickedAlert) return null
-    const s = draft[pickedAlert] ?? {}
-    const on = s.enabled === true
-    const label = labelOf(pickedAlert)
-    return (
-      <SettingsRowsCard title={label}>
-        <SettingsRow label="ส่งแจ้งเตือนนี้ทาง LINE">
-          <SettingsSwitch label={label} checked={on} onChange={(enabled) => setRule(pickedAlert, { enabled })} />
-        </SettingsRow>
-        {isRule(pickedAlert) && (
-          <SettingsRow label="ตั้งเวลา">
-            <LineRuleFields idPrefix={`line-alert-${pickedAlert}`} ruleKey={pickedAlert} setting={s} disabled={!on} onChange={(patch) => setRule(pickedAlert, patch)} />
-          </SettingsRow>
-        )}
-      </SettingsRowsCard>
     )
   })()
 
@@ -320,14 +284,13 @@ export function LineStaffAlertsPanel({ group }: { group: LineAlertGroup }) {
         />
       </div>
       <LineEditorLayout
-        halves
-        list={list}
+        pair
         listFooter={
           person && <CardSaveButtons label="บันทึกการแจ้งเตือน" dirty={dirty} saving={saving} onSave={() => void save()} onCancel={() => setDraft({ ...person.alerts })} />
         }
         preview={preview}
       >
-        {detail}
+        {rows}
       </LineEditorLayout>
     </div>
   )

@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, type Dispatch, type SetStateAction } from 'react'
+import { useState, type Dispatch, type ReactNode, type SetStateAction } from 'react'
 import { NumericInput } from '@/components/common/NumericInput'
 import {
   SETTINGS_ROW_NUMBER,
@@ -23,11 +23,11 @@ import {
 } from '@/lib/line/config'
 import { renderTemplate } from '@/lib/line/templates'
 import { LineChatPreview } from '@/features/settings/components/LineChatPreview'
-import { LineEditorLayout, LineListGroup, LineSettingListItem } from '@/features/settings/components/LineEditorLayout'
+import { LineEditorLayout } from '@/features/settings/components/LineEditorLayout'
 
 /**
- * การแจ้งเตือน › ลูกค้า (owner 2026-12-02): the screen in two halves, the settings by name on the left (เตือนตามกำหนด,
- * แจ้งขั้นตอนงาน, เวลา) and the one picked on the right with what the customer sees. Everything is rendered from
+ * การแจ้งเตือน › ลูกค้า (owner 2026-12-02, rows 2026-12-04): the screen in two halves, every setting in its own row on the
+ * left (เตือนตามกำหนด, แจ้งขั้นตอนงาน, เวลา: switch and time boxes in the row) and what the customer sees for the row tapped on the right. Everything is rendered from
  * lib/line/config.ts and saved in policies.line (the section draft, saved with the page's บันทึก button).
  */
 
@@ -92,58 +92,45 @@ export function LineSchedulePanel({ config, setConfig }: Props) {
     return typeof other[key] === 'number' ? (other[key] as number) : o.default
   }
 
-  const statusOf = (it: Item): { status: string; on?: boolean } => {
-    if (it.kind === 'rule') return reminders[it.key]?.enabled === true ? { status: 'เปิด', on: true } : { status: 'ปิด', on: false }
-    if (it.kind === 'stage') return stages[it.key] === true ? { status: 'เปิด', on: true } : { status: 'ปิด', on: false }
-    return { status: String(numberOf(it.key)) }
-  }
-
   const item = ITEMS.find((i) => i.id === pickedId) ?? ITEMS[0]
   const groups = [...new Set(ITEMS.map((i) => i.group))]
 
-  const detail = (() => {
-    if (item.kind === 'rule') {
-      const s = reminders[item.key] ?? {}
+  /** One setting in one row (owner 2026-12-04): name, time boxes under it, switch / number at the end; a tap shows it on the right. */
+  const row = (it: Item) => {
+    let control: ReactNode
+    let fields: ReactNode = null
+    if (it.kind === 'rule') {
+      const s = reminders[it.key] ?? {}
       const on = s.enabled === true
-      return (
-        <SettingsRowsCard title={item.label}>
-          <SettingsRow label="ส่งเตือนลูกค้าทาง LINE">
-            <SettingsSwitch label={`ส่งเตือน ${item.label}`} checked={on} onChange={(enabled) => setRule(item.key, { enabled })} />
-          </SettingsRow>
-          {(LINE_REMINDER_RULES.find((r) => r.key === item.key)?.fields.length ?? 0) > 0 && (
-            <SettingsRow label="ตั้งเวลา">
-              <LineRuleFields idPrefix={`line-reminders-${item.key}`} ruleKey={item.key} setting={s} disabled={!on} onChange={(patch) => setRule(item.key, patch)} />
-            </SettingsRow>
-          )}
-        </SettingsRowsCard>
+      control = <SettingsSwitch label={`ส่งเตือน ${it.label}`} checked={on} onChange={(enabled) => setRule(it.key, { enabled })} />
+      if ((LINE_REMINDER_RULES.find((r) => r.key === it.key)?.fields.length ?? 0) > 0)
+        fields = <LineRuleFields idPrefix={`line-reminders-${it.key}`} ruleKey={it.key} setting={s} disabled={!on} onChange={(patch) => setRule(it.key, patch)} />
+    } else if (it.kind === 'stage') {
+      control = <SettingsSwitch label={`แจ้งลูกค้า ${it.label}`} checked={stages[it.key] === true} onChange={(on) => setStage(it.key, on)} />
+    } else {
+      const o = LINE_NUMBER_OPTIONS[it.key]
+      control = (
+        <NumericInput
+          id={`line-opt-${it.key}`}
+          aria-label={o.label}
+          value={numberOf(it.key)}
+          min={o.min}
+          max={o.max}
+          allowDecimals={false}
+          defaultValueOnBlur={o.default}
+          onChange={(v) => setOther(it.key, v === '' ? undefined : Math.min(Math.max(v, o.min), o.max))}
+          className={SETTINGS_ROW_NUMBER}
+        />
       )
     }
-    if (item.kind === 'stage')
-      return (
-        <SettingsRowsCard title={item.label}>
-          <SettingsRow label="แจ้งลูกค้าทาง LINE">
-            <SettingsSwitch label={`แจ้งลูกค้า ${item.label}`} checked={stages[item.key] === true} onChange={(on) => setStage(item.key, on)} />
-          </SettingsRow>
-        </SettingsRowsCard>
-      )
-    const o = LINE_NUMBER_OPTIONS[item.key]
     return (
-      <SettingsRowsCard title={item.label}>
-        <SettingsRow label={<label htmlFor={`line-opt-${item.key}`}>{o.label}</label>}>
-          <NumericInput
-            id={`line-opt-${item.key}`}
-            value={numberOf(item.key)}
-            min={o.min}
-            max={o.max}
-            allowDecimals={false}
-            defaultValueOnBlur={o.default}
-            onChange={(v) => setOther(item.key, v === '' ? undefined : Math.min(Math.max(v, o.min), o.max))}
-            className={SETTINGS_ROW_NUMBER}
-          />
+      <div key={it.id} data-line-schedule-row={it.id} onClick={() => setPickedId(it.id)} onFocusCapture={() => setPickedId(it.id)} className="cursor-pointer">
+        <SettingsRow label={it.label} active={it.id === item.id} description={fields && <span className="mt-1 flex flex-wrap items-center gap-2">{fields}</span>}>
+          {control}
         </SettingsRow>
-      </SettingsRowsCard>
+      </div>
     )
-  })()
+  }
 
   const preview = (() => {
     if (item.kind === 'number') return null
@@ -164,21 +151,12 @@ export function LineSchedulePanel({ config, setConfig }: Props) {
   })()
 
   return (
-    <LineEditorLayout
-      halves
-      list={groups.map((g) => (
-        <li key={g}>
-          <ul className="flex flex-col gap-1">
-            <LineListGroup title={g} />
-            {ITEMS.filter((i) => i.group === g).map((i) => (
-              <LineSettingListItem key={i.id} title={i.label} {...statusOf(i)} active={i.id === item.id} onSelect={() => setPickedId(i.id)} />
-            ))}
-          </ul>
-        </li>
+    <LineEditorLayout pair preview={preview}>
+      {groups.map((g) => (
+        <SettingsRowsCard key={g} title={g}>
+          {ITEMS.filter((i) => i.group === g).map(row)}
+        </SettingsRowsCard>
       ))}
-      preview={preview}
-    >
-      {detail}
     </LineEditorLayout>
   )
 }

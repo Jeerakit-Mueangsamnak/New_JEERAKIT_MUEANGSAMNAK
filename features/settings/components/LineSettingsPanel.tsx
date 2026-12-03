@@ -366,6 +366,7 @@ export function LineSettingsPanel({ config, setConfig, view, footer, templateCat
   if (view === 'FRIEND') {
     return (
       <LineEditorLayout
+        pair
         preview={
           <LineChatPreview
             shopName={shopName}
@@ -402,8 +403,30 @@ export function LineSettingsPanel({ config, setConfig, view, footer, templateCat
       setLine({ register: next })
     }
     const ownerLine = reg.notifyOwner !== false
+    // ประกาศความเป็นส่วนตัว runs the full width under both halves (owner 2026-12-04)
+    const privacy = (
+      <SettingsRowsCard title="ประกาศความเป็นส่วนตัว (แสดงก่อนกดส่งฟอร์ม)" icon={ClipboardCheck}>
+        <div className="p-3">
+          <textarea
+            aria-label="ประกาศความเป็นส่วนตัว"
+            maxLength={1000}
+            value={reg.privacy ?? ''}
+            placeholder="ร้านเก็บชื่อ เบอร์โทร และที่อยู่ที่คุณกรอก เพื่อตรวจสอบการลงทะเบียน และส่งเอกสารหรือการแจ้งเตือนทาง LINE ให้คุณ"
+            onChange={(e) => {
+              const next = { ...reg }
+              if (e.target.value === '') delete next.privacy
+              else next.privacy = e.target.value
+              setLine({ register: next })
+            }}
+            className={`${SETTINGS_INPUT} min-h-[90px] h-auto py-2 leading-relaxed resize-none`}
+          />
+        </div>
+      </SettingsRowsCard>
+    )
     return (
       <LineEditorLayout
+        pair
+        below={privacy}
         preview={
           <LineChatPreview
             shopName={shopName}
@@ -436,23 +459,6 @@ export function LineSettingsPanel({ config, setConfig, view, footer, templateCat
           <SettingsRow label="ระงับอัตโนมัติเมื่อพบการใช้งานผิดปกติ">
             <SettingsSwitch label="ระงับอัตโนมัติเมื่อพบการใช้งานผิดปกติ" checked={line.other.abuseAutoSuspend !== false} onChange={(on) => setLine({ other: { ...line.other, abuseAutoSuspend: on } })} />
           </SettingsRow>
-        </SettingsRowsCard>
-        <SettingsRowsCard title="ประกาศความเป็นส่วนตัว (แสดงก่อนกดส่งฟอร์ม)" icon={ClipboardCheck}>
-          <div className="p-3">
-            <textarea
-              aria-label="ประกาศความเป็นส่วนตัว"
-              maxLength={1000}
-              value={reg.privacy ?? ''}
-              placeholder="ร้านเก็บชื่อ เบอร์โทร และที่อยู่ที่คุณกรอก เพื่อตรวจสอบการลงทะเบียน และส่งเอกสารหรือการแจ้งเตือนทาง LINE ให้คุณ"
-              onChange={(e) => {
-                const next = { ...reg }
-                if (e.target.value === '') delete next.privacy
-                else next.privacy = e.target.value
-                setLine({ register: next })
-              }}
-              className={`${SETTINGS_INPUT} min-h-[90px] h-auto py-2 leading-relaxed resize-none`}
-            />
-          </div>
         </SettingsRowsCard>
       </LineEditorLayout>
     )

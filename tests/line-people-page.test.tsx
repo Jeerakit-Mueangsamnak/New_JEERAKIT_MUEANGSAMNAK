@@ -70,6 +70,7 @@ vi.mock('@/app/actions/line', () => ({
   listLineAudit: m.audit,
   listLineRestrictions: m.restrictions,
   listLineChatImages: async () => ({ success: true, data: [] }),
+  listLineAppointRequests: async () => ({ success: true, data: [] }),
   setLineRestriction: m.setRestriction,
   getLineOaInfo: m.oa,
   createCustomerLineLinkCode: m.code,

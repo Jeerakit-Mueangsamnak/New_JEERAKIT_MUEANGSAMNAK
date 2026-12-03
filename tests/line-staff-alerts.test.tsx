@@ -5,8 +5,8 @@ import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { LINE_ALERT_KEYS, validLineAlertPrefs } from '@/lib/line/config'
 
 /**
- * การแจ้งเตือน › พนักงานในระบบ / พนักงานนอกระบบ (owner 2026-12-02): pick one person, switch each LINE notice for that
- * person (due dates with their own lead time), เปิดทั้งหมด / ปิดทั้งหมด / คัดลอกจาก, save one person at a time.
+ * การแจ้งเตือน › พนักงานในระบบ / พนักงานนอกระบบ (owner 2026-12-02, rows 2026-12-04): pick one person, switch each LINE
+ * notice for that person in its own row (due dates with their own lead time), เปิดทั้งหมด / ปิดทั้งหมด / คัดลอกจาก, save one person at a time.
  */
 
 const A = '11111111-2222-4333-8444-0000000000a1'
@@ -51,34 +51,32 @@ beforeEach(() => {
 })
 afterEach(cleanup)
 
-const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-/** left half: the setting by name (its button also reads เปิด / ปิด / ได้รับเสมอ at the end) */
-const item = (name: string) => screen.getByRole('button', { name: new RegExp(`^${esc(name)}`) })
-const pickItem = async (name: string) => {
+/** a setting's row on the left (owner 2026-12-04: switch and time boxes in the row itself) */
+const row = (key: string) => document.querySelector(`[data-line-alert-row="${key}"]`) as HTMLElement | null
+const tapRow = async (key: string) => {
   await act(async () => {
-    fireEvent.click(item(name))
+    fireEvent.click(row(key)!)
   })
 }
+const switches = () => screen.getAllByRole('switch') as HTMLInputElement[]
 
-describe('การแจ้งเตือนพนักงาน: one person at a time, settings on the left, the one picked on the right', () => {
+describe('การแจ้งเตือนพนักงาน: one person at a time, every setting in its own row, the LINE preview on the right', () => {
   it('opens the first person with everything off; the staff list also shows jobs as always on', async () => {
     await show('STAFF')
     expect(m.list).toHaveBeenCalledWith('STAFF')
-    expect(item('ลูกค้าแนบสลิป').textContent).toContain('ปิด')
-    expect(item('งานที่สั่งให้').textContent).toContain('ได้รับเสมอ')
-    await pickItem('นัดหมาย (งานของตัวเอง)')
+    expect(sw('ลูกค้าแนบสลิป').checked).toBe(false)
+    expect(row('TASKS')?.textContent).toContain('ได้รับเสมอ')
     expect(sw('นัดหมาย (งานของตัวเอง)').checked).toBe(false)
     expect(save().disabled).toBe(true)
   })
 
   it('switching on and saving sends only that person, with what the database accepts', async () => {
     await show('MEMBERS')
-    expect(screen.queryByRole('button', { name: /^งานที่สั่งให้/ })).toBeNull()
-    await pickItem('ลูกค้ากดชำระเงิน')
+    expect(row('TASKS')).toBeNull()
     await act(async () => {
       fireEvent.click(sw('ลูกค้ากดชำระเงิน'))
     })
-    expect(item('ลูกค้ากดชำระเงิน').textContent).toContain('เปิด')
+    expect(sw('ลูกค้ากดชำระเงิน').checked).toBe(true)
     expect(save().disabled).toBe(false)
     await act(async () => {
       fireEvent.click(save())
@@ -89,35 +87,38 @@ describe('การแจ้งเตือนพนักงาน: one person 
     expect(m.toast).toHaveBeenCalledWith('บันทึกแล้ว', expect.stringContaining('สมชาย'), 'SUCCESS')
   })
 
-  it('a notice with a due time shows its lead time on the right, off until the notice is on', async () => {
+  it('a notice with a due time has its lead time in its own row, off until the notice is on', async () => {
     await show('MEMBERS')
-    await pickItem('ยอดค้างชำระ')
-    const lead = screen.getByLabelText('แจ้งล่วงหน้า') as HTMLSelectElement
-    expect(lead.disabled).toBe(true)
+    const lead = () => row('PAYMENT_DUE')!.querySelector('select') as HTMLSelectElement
+    expect(lead().disabled).toBe(true)
     await act(async () => {
       fireEvent.click(sw('ยอดค้างชำระ'))
     })
-    expect((screen.getByLabelText('แจ้งล่วงหน้า') as HTMLSelectElement).disabled).toBe(false)
+    expect(lead().disabled).toBe(false)
+  })
+
+  it('tapping a row shows that notice in the LINE preview', async () => {
+    await show('MEMBERS')
+    await tapRow('LOW_STOCK')
+    expect(screen.getByText(/เมื่อมีแจ้งเตือน "สินค้าใกล้หมด"/)).toBeTruthy()
   })
 
   it('เปิดทั้งหมด turns every notice on; ปิดทั้งหมด turns them off again', async () => {
-    await show('STAFF')
-    // the left list: how many settings read "เปิด" at the end ("เปิด" itself ends in "ปิด", so test the whole word)
-    const states = () => screen.getAllByRole('button').filter((b) => b.hasAttribute('aria-current') && /เปิด$/.test(b.textContent ?? '')).length
+    await show('MEMBERS')
+    const on = () => switches().filter((x) => x.checked).length
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: 'เปิดทั้งหมด' }))
     })
-    expect(states()).toBe(LINE_ALERT_KEYS.length)
+    expect(on()).toBe(LINE_ALERT_KEYS.length)
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: 'ปิดทั้งหมด' }))
     })
-    expect(states()).toBe(0)
+    expect(on()).toBe(0)
   })
 
   it('a failed save keeps the change and says why', async () => {
     m.save.mockResolvedValue({ success: false, error: 'ไม่พบพนักงานคนนี้ หรือถูกระงับแล้ว กรุณารีเฟรช' })
     await show('STAFF')
-    await pickItem('สินค้าใกล้หมด')
     await act(async () => {
       fireEvent.click(sw('สินค้าใกล้หมด'))
     })
@@ -133,13 +134,12 @@ describe('การแจ้งเตือนพนักงาน: one person 
     m.other = { ownerAlerts: { enabled: true } }
     await show('OWNERS')
     expect(m.list).toHaveBeenCalledWith('OWNERS')
-    expect(screen.queryByRole('button', { name: /^งานที่สั่งให้/ })).toBeNull()
-    expect(item('ลูกค้าแนบสลิป')).toBeTruthy()
+    expect(row('TASKS')).toBeNull()
+    expect(row('LINE_SLIP')).toBeTruthy()
     await act(async () => {
       fireEvent.click(sw('รับแจ้งเตือนทาง LINE'))
     })
     expect(m.saveSection).toHaveBeenCalledWith('line', expect.objectContaining({ line: expect.objectContaining({ other: { ownerAlerts: { enabled: false } } }) }))
-    await pickItem('เจ้าของพิมพ์สั่งในแชต LINE')
     await act(async () => {
       fireEvent.click(sw('เจ้าของพิมพ์สั่งในแชต LINE'))
     })
@@ -158,7 +158,7 @@ describe('การแจ้งเตือนพนักงาน: one person 
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: 'ลองใหม่' }))
     })
-    expect(item('ลูกค้าแนบสลิป')).toBeTruthy()
+    expect(row('LINE_SLIP')).toBeTruthy()
   })
 })
 

@@ -18,6 +18,10 @@ export function LineEditorLayout({
   preview,
   split = false,
   halves = false,
+  pair = false,
+  below,
+  workTitle,
+  previewTitle,
   listFooter,
 }: {
   /** Left column (e.g. the saved items); leave out for work area + preview only */
@@ -36,6 +40,15 @@ export function LineEditorLayout({
    * the right (its preview, if any, under it). Each half scrolls inside itself.
    */
   halves?: boolean
+  /**
+   * Settings pages (owner 2026-12-04): two equal halves, the settings (`children`) on the left and the LINE preview on the
+   * right; `below` runs the full width under both. Each half scrolls inside itself from 768 px up.
+   */
+  pair?: boolean
+  below?: ReactNode
+  /** split only: a title bar over the work area / the preview, the same height as the list's title */
+  workTitle?: ReactNode
+  previewTitle?: ReactNode
   /** Under the left list (e.g. the page's save buttons, owner 2026-12-02: bottom of the left column) */
   listFooter?: ReactNode
 }) {
@@ -46,18 +59,57 @@ export function LineEditorLayout({
     </div>
   )
   const footer = listFooter && <div className={`shrink-0 p-2 flex justify-end gap-2 border-t ${TABLE_LINE_COLOUR_CLASSES}`}>{listFooter}</div>
+  if (pair) {
+    return (
+      <div className={`flex-1 min-h-0 overflow-y-auto md:overflow-hidden grid grid-cols-1 md:grid-cols-2 ${below ? 'md:grid-rows-[minmax(0,1fr)_auto]' : ''}`}>
+        <div className={`min-w-0 md:min-h-0 flex flex-col border-b md:border-b-0 md:border-r ${TABLE_LINE_COLOUR_CLASSES}`}>
+          <div className="flex-1 md:min-h-0 md:overflow-y-auto p-3 flex flex-col gap-3">{children}</div>
+          {footer}
+        </div>
+        <aside aria-label="ตัวอย่างใน LINE" className="min-w-0 md:min-h-0 md:overflow-y-auto bg-slate-50 dark:bg-slate-900/40 p-3">
+          {preview}
+        </aside>
+        {below && <div className={`md:col-span-2 border-t ${TABLE_LINE_COLOUR_CLASSES} p-3`}>{below}</div>}
+      </div>
+    )
+  }
   if (halves) {
     return (
-      <div className="flex-1 min-h-0 overflow-y-auto lg:overflow-hidden grid grid-cols-1 lg:grid-cols-2">
-        <aside className={`lg:min-h-0 flex flex-col border-b lg:border-b-0 lg:border-r ${TABLE_LINE_COLOUR_CLASSES} bg-slate-50 dark:bg-slate-900/40`}>
+      <div className="flex-1 min-h-0 overflow-y-auto md:overflow-hidden grid grid-cols-1 md:grid-cols-2">
+        <aside className={`md:min-h-0 flex flex-col border-b md:border-b-0 md:border-r ${TABLE_LINE_COLOUR_CLASSES} bg-slate-50 dark:bg-slate-900/40`}>
           {listHead}
           <ul className="flex-1 min-h-0 overflow-y-auto p-1.5 flex flex-col gap-1">{list}</ul>
           {footer}
         </aside>
-        <div className="min-w-0 lg:min-h-0 lg:overflow-y-auto p-3 flex flex-col gap-3">
+        <div className="min-w-0 md:min-h-0 md:overflow-y-auto p-3 flex flex-col gap-3">
           {children}
           {preview}
         </div>
+      </div>
+    )
+  }
+  if (split && (workTitle || previewTitle)) {
+    // each column under a title bar of the same height as the list's (owner 2026-12-04: รายการสินค้า)
+    const bar = (title: ReactNode) => (
+      <div className={`shrink-0 h-11 px-3 flex items-center justify-between gap-2 border-b ${TABLE_LINE_COLOUR_CLASSES} text-xs font-bold text-slate-900 dark:text-slate-100`}>
+        {title}
+      </div>
+    )
+    return (
+      <div className="flex-1 min-h-0 overflow-hidden grid grid-cols-[minmax(0,3fr)_minmax(0,4fr)_minmax(0,3fr)]">
+        <aside className={`min-h-0 flex flex-col border-r ${TABLE_LINE_COLOUR_CLASSES} bg-slate-50 dark:bg-slate-900/40`}>
+          {listHead}
+          <ul className="flex-1 min-h-0 overflow-y-auto p-1.5 flex flex-col gap-1.5">{list}</ul>
+          {footer}
+        </aside>
+        <div className="min-w-0 min-h-0 flex flex-col">
+          {workTitle && bar(workTitle)}
+          <div className="flex-1 min-h-0 overflow-y-auto p-3 flex flex-col gap-3">{children}</div>
+        </div>
+        <aside aria-label="ตัวอย่างใน LINE" className={`min-h-0 flex flex-col border-l ${TABLE_LINE_COLOUR_CLASSES} bg-slate-50 dark:bg-slate-900/40`}>
+          {previewTitle && bar(previewTitle)}
+          <div className="flex-1 min-h-0 overflow-y-auto p-3">{preview}</div>
+        </aside>
       </div>
     )
   }
