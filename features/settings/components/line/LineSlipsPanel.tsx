@@ -55,6 +55,7 @@ export function LineSlipsPanel({ tabs, onChanged }: { tabs: ReactNode; onChanged
   const [filter, setFilter] = useState<Filter>('PENDING')
   const [rows, setRows] = useState<LineSlipRow[]>([])
   const [counts, setCounts] = useState<Record<LineSlipStatus, number> | null>(null)
+  const [bankLastAt, setBankLastAt] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [pickedId, setPickedId] = useState<string | null>(null)
   const [image, setImage] = useState<{ id: string; url: string | null } | null>(null)
@@ -71,6 +72,7 @@ export function LineSlipsPanel({ tabs, onChanged }: { tabs: ReactNode; onChanged
     setError(null)
     setRows(r.data.rows)
     setCounts(r.data.counts)
+    setBankLastAt(r.data.bank_last_at ?? null)
   }, [filter])
   useAutoRefresh(load, 60_000)
 
@@ -160,6 +162,7 @@ export function LineSlipsPanel({ tabs, onChanged }: { tabs: ReactNode; onChanged
             </button>
           ))}
         </div>
+        {bankLastAt && <span className="ml-auto text-[11px] text-slate-600 dark:text-slate-400" data-testid="bank-last-at">ธนาคารแจ้งล่าสุด {thaiDateTime(bankLastAt)}</span>}
       </div>
       {error && <p className="m-3 rounded-lg px-3 py-2 bg-amber-50 dark:bg-amber-950/40 text-[11px] text-amber-800 dark:text-amber-200">{error}</p>}
       <div className="flex-1 min-h-0 flex flex-col md:flex-row overflow-hidden">
@@ -192,6 +195,7 @@ export function LineSlipsPanel({ tabs, onChanged }: { tabs: ReactNode; onChanged
                     <td className="pl-2 pr-3 py-2 text-center">
                       <span className={`${PILL} ${PILL_TONE[STATE[s.status].tone]}`}>{STATE[s.status].text}</span>
                       {!s.image_path && <span className="block mt-0.5 text-[10px] text-amber-700 dark:text-amber-400">ยังไม่แนบสลิป</span>}
+                      {s.bank_in && <span className="block mt-0.5 text-[10px] font-bold text-emerald-700 dark:text-emerald-400">เงินเข้าแล้ว</span>}
                     </td>
                   </tr>
                 ))}
@@ -218,6 +222,13 @@ export function LineSlipsPanel({ tabs, onChanged }: { tabs: ReactNode; onChanged
               )}
             </div>
 
+            {pending && slip.bank_in && (
+              <p className="rounded-lg px-3 py-2 bg-emerald-50 dark:bg-emerald-950/40 text-xs text-emerald-800 dark:text-emerald-200" data-testid="slip-bank-in">
+                ธนาคารแจ้งเงินเข้า <b className="tabular-nums">{money(slip.amount)}</b> บาท · {thaiDateTime(slip.bank_in.at)}
+                {slip.bank_in.count > 1 && <> · {slip.bank_in.count} รายการ</>}
+                {slip.bank_in.same_amount > 0 && <span className="block mt-0.5 font-bold text-amber-800 dark:text-amber-300">มีสลิปยอดเท่ากันอีก {slip.bank_in.same_amount} รายการ</span>}
+              </p>
+            )}
             {pending ? (
               <>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">

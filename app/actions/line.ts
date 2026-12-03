@@ -1193,6 +1193,8 @@ export interface LineSlipRow {
   created_at: string
   decided_at: string | null
   decided_by: string | null
+  /** a pending slip: bank alerts of the same amount within 3 hours (owner 2026-12-03); null = none */
+  bank_in?: { count: number; at: string; same_amount: number } | null
 }
 
 const SLIP_STATUSES: readonly string[] = ['PENDING', 'APPROVED', 'REJECTED']
@@ -1200,7 +1202,7 @@ const money = (n: number) => Number(n || 0).toLocaleString('th-TH', { minimumFra
 
 export async function listLineSlips(status: LineSlipStatus | 'ALL', offset: number) {
   if (status !== 'ALL' && !SLIP_STATUSES.includes(status)) return bad('คำขอไม่สมบูรณ์ กรุณาลองใหม่')
-  return callRpc<{ counts: Record<LineSlipStatus, number>; rows: LineSlipRow[] }>('line_slips_list', {
+  return callRpc<{ counts: Record<LineSlipStatus, number>; rows: LineSlipRow[]; bank_last_at?: string | null }>('line_slips_list', {
     p_status: status === 'ALL' ? null : status,
     p_limit: 25,
     p_offset: Math.max(0, Math.floor(Number(offset) || 0)),
