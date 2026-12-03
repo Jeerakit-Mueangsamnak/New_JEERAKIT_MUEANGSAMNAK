@@ -166,6 +166,7 @@ export type DocumentType =
   | 'RETURN'
   | 'EXPENSE'
   | 'OTHER_INCOME'
+  | 'DEPOSIT_RECEIPT'
 
 export type DocumentNumberingSettings = Record<DocumentType, DocNumberFormat>
 
@@ -254,6 +255,7 @@ export const DOCUMENT_TYPES: ReadonlyArray<{ type: DocumentType; label: string; 
   { type: 'BILL', label: 'บิลขาย/เช่า', prefix: 'BL' },
   { type: 'QUOTATION', label: 'ใบเสนอราคา', prefix: 'QT' },
   { type: 'RECEIPT', label: 'ใบเสร็จรับเงิน', prefix: 'RCP' },
+  { type: 'DEPOSIT_RECEIPT', label: 'ใบเสร็จรับเงินมัดจำ', prefix: 'RC' },
   { type: 'REFUND', label: 'ใบคืนเงิน', prefix: 'RF' },
   { type: 'CREDIT_NOTE', label: 'ใบลดหนี้', prefix: 'CN' },
   { type: 'RESERVATION', label: 'การจองสินค้า', prefix: 'RS' },

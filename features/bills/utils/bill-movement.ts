@@ -35,6 +35,8 @@ export const BILL_MOVEMENT_LABELS: Record<string, string> = {
   BILL_CANCEL: 'ยกเลิกบิล',
   BILL_VOID: 'โมฆะบิล',
   BILL_CLOSE: 'ปิดบิล',
+  BILL_RECEIPT_ISSUE: 'ออกใบเสร็จ',
+  BILL_RECEIPT_VOID: 'ยกเลิกใบเสร็จ',
   RESERVATION_CREATE: 'จองสินค้า',
   RESERVATION_RELEASE: 'ปล่อยการจองสินค้า',
 }
@@ -53,7 +55,9 @@ const baht = (n: unknown) =>
 
 /** One line for the การเคลื่อนไหว table: what was done, with its amount / quantity / method when known. */
 export function billMovementText(log: AuditLogEntry): string {
-  const label = BILL_MOVEMENT_LABELS[log.action] || log.action
+  const docNo = log.action.startsWith('BILL_RECEIPT_') ? String((log.after as Record<string, unknown> | null)?.doc_no ?? '') : ''
+  // รับมัดจำ (owner 2026-12-03): the receipt's own number goes with it
+  const label = `${BILL_MOVEMENT_LABELS[log.action] || log.action}${docNo ? ` ${docNo}` : ''}`
   if (log.action === 'PAYMENT_ALLOCATE' && log.after) {
     const a = log.after as Record<string, unknown>
     const parts = [

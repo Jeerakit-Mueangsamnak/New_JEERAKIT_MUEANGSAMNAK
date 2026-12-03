@@ -33,6 +33,8 @@ export interface BillTemplateData {
     lineTotal: number
     /** A rental the shop does not charge for: the form prints "-" for ราคา / การเช่า / จำนวนเงิน. */
     isNoCharge?: boolean
+    /** การเช่า text of a line that is not a rental (a part payment on ใบเสร็จรับเงิน): printed as given. */
+    rentalText?: string
   }>
   subtotal: number
   discount: number

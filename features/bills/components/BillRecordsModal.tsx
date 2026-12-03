@@ -21,7 +21,16 @@ const PANEL_CLASSES = 'min-h-0 rounded-2xl border border-slate-200 dark:border-s
  * left 70% = การเคลื่อนไหว table, right 30% = the customer box on top (circle arrow = return due date) and the
  * bill's documents under it (double-click = preview, พิมพ์ only).
  */
-export function BillRecordsModal({ bill, onClose }: { bill: FullBill | null; onClose: () => void }) {
+export function BillRecordsModal({
+  bill,
+  onClose,
+  onBillChanged,
+}: {
+  bill: FullBill | null
+  onClose: () => void
+  /** A document's money was changed here (a receipt cancelled): the list takes the bill as it is now. */
+  onBillChanged?: (bill: FullBill) => void
+}) {
   if (!bill) return null
   const status = getRentalStatusPresentation(bill.rentalStatus, getBillOverdueDays(bill))
   return (
@@ -43,7 +52,7 @@ export function BillRecordsModal({ bill, onClose }: { bill: FullBill | null; onC
               returnDate={getBillListReturnDate(bill) || bill.scheduledReturnDate || null}
             />
             <div className={`${PANEL_CLASSES} flex-1 overflow-y-auto p-2`}>
-              <BillDocumentsTab bill={bill} />
+              <BillDocumentsTab bill={bill} onBillChanged={onBillChanged} />
             </div>
           </div>
         </div>

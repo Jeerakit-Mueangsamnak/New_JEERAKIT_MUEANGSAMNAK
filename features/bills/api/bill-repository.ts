@@ -8,6 +8,7 @@ import type { RentalStatus } from '@/lib/types/rental-pos'
 import { getCustomersByIds } from '@/features/customers/services/customer-storage'
 import type { CustomerDisplay } from '@/features/customers/services/customer-display'
 import { customerDisplayPhones } from '@/features/customers/services/customer-display'
+import type { BillReceiptDocument, BillReceiptSnapshot } from '@/features/bills/services/bill-receipt'
 
 /**
  * Bill reads (Master v4.3.1 §12–§21) on the v4.3 schema: bills + bill_lines + deliveries +
@@ -607,4 +608,59 @@ export async function fetchBillReturns(billId: string): Promise<{ returns: Saved
     for (const c of cases) if (c.return_line_id) caseReturnLine[c.id] = c.return_line_id
   }
   return { returns, caseReturnLine }
+}
+
+interface BillReceiptRow {
+  id: string
+  doc_no: string
+  kind: 'DEPOSIT' | 'PAYMENT'
+  bill_id: string
+  amount: number | string
+  deposit_raised: number | string
+  tenders: Array<{ method: string; amount: number | string; reference?: string | null }> | null
+  document_date: string
+  received_on: string
+  signature: string | null
+  snapshot: BillReceiptSnapshot | null
+  status: 'ACTIVE' | 'VOIDED'
+  void_reason: string | null
+  created_at: string
+}
+
+const BILL_RECEIPT_COLUMNS =
+  'id, doc_no, kind, bill_id, amount, deposit_raised, tenders, document_date, received_on, signature, snapshot, status, void_reason, created_at'
+
+export function mapBillReceiptRow(r: BillReceiptRow): BillReceiptDocument {
+  return {
+    id: r.id,
+    docNo: r.doc_no,
+    kind: r.kind,
+    billId: r.bill_id,
+    amount: Number(r.amount),
+    depositRaised: Number(r.deposit_raised || 0),
+    tenders: (r.tenders || []).map((t) => ({ method: t.method, amount: Number(t.amount), reference: t.reference ?? null })),
+    documentDate: r.document_date,
+    receivedOn: r.received_on,
+    signature: r.signature || undefined,
+    snapshot: { customerName: '', lines: [], ...(r.snapshot || {}) },
+    status: r.status,
+    voidReason: r.void_reason || undefined,
+    createdAt: r.created_at,
+  }
+}
+
+/** รับมัดจำ documents of one bill (ใบเสร็จรับเงินมัดจำ / ใบเสร็จรับเงิน), oldest first. */
+export async function fetchBillReceipts(billId: string): Promise<BillReceiptDocument[]> {
+  const rows = await selectRows<BillReceiptRow>(
+    createClient().from('bill_receipt_documents').select(BILL_RECEIPT_COLUMNS).eq('bill_id', billId).order('created_at', { ascending: true })
+  )
+  return rows.map(mapBillReceiptRow)
+}
+
+/** The number of the quotation a bill was opened from (อ้างอิง of its deposit receipt). */
+export async function fetchQuotationNo(quotationId: string): Promise<string | null> {
+  const rows = await selectRows<{ quotation_no: string }>(
+    createClient().from('quotations').select('quotation_no').eq('id', quotationId).limit(1)
+  )
+  return rows[0]?.quotation_no ?? null
 }

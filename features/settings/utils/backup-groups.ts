@@ -58,6 +58,7 @@ export const BACKUP_GROUPS = [
       t('payments'),
       t('payment_receipts'),
       t('bill_payment_allocations'),
+      t('bill_receipt_documents'),
       t('refunds'),
       t('finance_ledger_entries'),
       t('expense_entries'),

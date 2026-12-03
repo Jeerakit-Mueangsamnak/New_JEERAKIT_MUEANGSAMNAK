@@ -27,6 +27,10 @@ export interface BillRenderSnapshot {
   refundAmount?: number
   damageFee?: number
   paymentMethod?: string
+  /** อ้างอิง: the quotation / bill a receipt was taken for ({{document.reference_no}}). */
+  referenceNo?: string
+  /** The customer's signature (PNG data URL) drawn above the ผู้จ่ายเงิน line of the form. */
+  customerSignature?: string
   items?: Array<{
     code?: string
     name: string
@@ -38,6 +42,8 @@ export interface BillRenderSnapshot {
     lineTotal?: number
     /** A rental the shop does not charge for: ราคา / การเช่า / จำนวนเงิน print "-" (owner 2026-11-09). */
     isNoCharge?: boolean
+    /** การเช่า text of a line that is not a rental (e.g. a part payment): printed as given. */
+    rentalText?: string
   }>
 }
 
@@ -715,6 +721,7 @@ export function renderDocumentTemplate(
   replace(/\{\{\s*document\.rental_end_date\s*\}\}/g, bill.rentalEndDate || createdDate)
   // สถานที่จัดส่ง = only the place given for this document, never the customer's address (owner 2026-11-07).
   replace(/\{\{\s*document\.site_name\s*\}\}/g, bill.siteName?.trim() || '')
+  replace(/\{\{\s*document\.reference_no\s*\}\}/g, bill.referenceNo?.trim() || '')
   replaceStyled(/\{\{\s*document\.custom_terms\s*\}\}/g, customTerms || '', DOCUMENT_FIELD_STYLE.terms)
 
   // Mapping financial / bill fields
@@ -750,7 +757,7 @@ export function renderDocumentTemplate(
 
   html = fitFormItemColumns(html)
   // A form that draws its own item rows has one field per cell ({{items.3.name}}); its rows stay as drawn.
-  const cellItems: Array<{ name: string; quantity?: number; unit?: string; price?: number; rentalType?: string; billableDays?: number; lineTotal?: number; isNoCharge?: boolean }> = itemsForTable
+  const cellItems: Array<{ name: string; quantity?: number; unit?: string; price?: number; rentalType?: string; billableDays?: number; lineTotal?: number; isNoCharge?: boolean; rentalText?: string }> = itemsForTable
   html = html.replace(
     /\{\{\s*items\.(\d+)\.(no|name|quantity|unit|price|rental|amount)\s*\}\}/g,
     (_match, row: string, field: string) => {
@@ -762,10 +769,32 @@ export function renderDocumentTemplate(
       if (field === 'quantity') return String(item.quantity ?? '')
       if (field === 'unit') return escapeDocumentHtml(item.unit || '')
       if (field === 'price') return isNoChargeLine(item) ? '-' : formatBahtCurrency(item.price)
-      if (field === 'rental') return isNoChargeLine(item) ? '-' : rentalTermLabel(item.rentalType, item.billableDays)
+      if (field === 'rental') {
+        if (item.rentalText !== undefined) return escapeDocumentHtml(item.rentalText)
+        return isNoChargeLine(item) ? '-' : rentalTermLabel(item.rentalType, item.billableDays)
+      }
       return isNoChargeLine(item) ? '-' : formatBahtCurrency(item.lineTotal)
     }
   )
+  if (bill.customerSignature) html = placeCustomerSignature(html, bill.customerSignature)
   // Every form prints with no background colour, black ink and the VAT label clear of its line (owner 2026-11-12)
   return sanitizeDocumentHtml(applyDocumentInk(html))
+}
+
+/**
+ * The customer's signature (รับมัดจำ / ใบเสร็จรับเงิน, owner 2026-12-03): the shop's forms draw the customer's
+ * signature line in the box under "ผู้จ่ายเงิน"; the picture is laid over that line, centred, as the shop's own
+ * signature sits on its line. A form without that box prints no signature. Only a PNG data URL is accepted.
+ */
+export function placeCustomerSignature(html: string, signature: string): string {
+  if (!/^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(signature)) return html
+  const label = html.indexOf('ผู้จ่ายเงิน')
+  if (label < 0) return html
+  const box = html.slice(label).search(/<div[^>]*style="[^"]*display:\s*flex[^"]*position:\s*relative/)
+  if (box < 0) return html
+  const open = label + box
+  const end = html.indexOf('>', open)
+  if (end < 0) return html
+  const img = `<img src="${signature}" alt="ลายเซ็นลูกค้า" style="position:absolute; left:50%; bottom:2px; transform:translateX(-50%); max-width:170px; max-height:44px; width:auto; height:auto; z-index:3; pointer-events:none">`
+  return html.slice(0, end + 1) + img + html.slice(end + 1)
 }

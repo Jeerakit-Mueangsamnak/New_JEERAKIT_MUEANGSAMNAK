@@ -13,6 +13,8 @@ import { fetchBillByIdFromSupabase, refreshBillsCache } from '@/features/bills/s
 import { syncStockFromSupabase } from '@/features/products/services/product-storage'
 import { activePaymentAccount, loadSystemSettings } from '@/features/settings/services/settings-storage'
 import type { FullBill } from '@/lib/types/rental-return'
+import { mapBillReceiptRow } from '@/features/bills/api/bill-repository'
+import type { BillReceiptDocument, BillReceiptKind, BillReceiptSnapshot } from '@/features/bills/services/bill-receipt'
 
 // ─── inputs ──────────────────────────────────────────────────────────────────
 
@@ -187,6 +189,58 @@ export async function issueBill(input: BillDraftInput, payment: IssueBillPayment
   // so a failed stock read only leaves the older figures until the next refresh.
   await syncStockFromSupabase().catch((err: unknown) => console.error('Stock refresh after issuing a bill failed:', err))
   return billId ? refreshAfterChange(billId) : null
+}
+
+// ─── รับมัดจำ / ใบเสร็จรับเงิน (owner 2026-12-03) ─────────────────────────────
+
+export interface BillReceiptIssueInput {
+  /** The bill picked in the list (mode 1); null = `newBill` is issued in the same step (mode 2, deposit only). */
+  billId: string | null
+  newBill?: BillDraftInput
+  kind: BillReceiptKind
+  tenders: TenderInput[]
+  documentDate: string
+  receivedOn: string
+  /** PNG data URL of the customer's signature. */
+  signature?: string | null
+  snapshot: BillReceiptSnapshot
+}
+
+/**
+ * Takes the money and issues the receipt document in one server step (bill_receipt_issue): a deposit goes into
+ * the bill's deposit only; a part payment is cut like every payment. A new bill (mode 2) is issued first, in the
+ * same transaction, so nothing is left half done.
+ */
+export async function issueBillReceipt(input: BillReceiptIssueInput): Promise<{ document: BillReceiptDocument; bill: FullBill | null }> {
+  const key = newIdempotencyKey()
+  const result = await withPinIfRequired(
+    { action: 'PRICE_OVERRIDE', title: 'ยืนยันราคา/ส่วนลดพิเศษ', detail: 'มีการแก้ราคาหรือให้ส่วนลดเกินที่ร้านตั้งไว้', askReason: true },
+    (token, reason) => {
+      const data = input.newBill ? billDataPayload(input.newBill) : null
+      return rpc<{ document: Parameters<typeof mapBillReceiptRow>[0]; bill?: { id?: string } }>('bill_receipt_issue', {
+        p_bill_id: input.billId,
+        p_bill_data: data && reason ? { ...data, override_reason: reason } : data,
+        p_kind: input.kind,
+        p_tenders: tendersPayload(input.tenders),
+        p_document_date: input.documentDate.slice(0, 10),
+        p_received_on: input.receivedOn.slice(0, 10),
+        p_signature: input.signature || null,
+        p_snapshot: input.snapshot,
+        p_idempotency_key: key,
+        p_pin_token: token ?? null,
+      })
+    }
+  )
+  const billId = result?.bill?.id || input.billId
+  // A new bill reserves its goods: the stock on screen follows.
+  if (!input.billId) await syncStockFromSupabase().catch((err: unknown) => console.error('Stock refresh after รับมัดจำ failed:', err))
+  return { document: mapBillReceiptRow(result.document), bill: billId ? await refreshAfterChange(billId) : null }
+}
+
+/** ยกเลิกใบเสร็จ: the document's money is undone with it (bill_receipt_void); a reason is required. */
+export async function voidBillReceipt(doc: Pick<BillReceiptDocument, 'id' | 'billId'>, reason: string): Promise<FullBill | null> {
+  await rpc('bill_receipt_void', { p_document_id: doc.id, p_reason: reason, p_pin_token: null })
+  return refreshAfterChange(doc.billId)
 }
 
 /**

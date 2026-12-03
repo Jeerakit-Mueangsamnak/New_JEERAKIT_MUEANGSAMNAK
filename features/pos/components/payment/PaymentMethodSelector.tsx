@@ -13,6 +13,8 @@ interface PaymentMethodSelectorProps {
   onSelectMethod: (method: PaymentMethodType) => void
   disabled?: boolean
   showPromptPay?: boolean
+  /** ค้างชำระ button; off where money must be taken (a receipt is issued only for money received). */
+  showCredit?: boolean
   autoSelectFirst?: boolean
   className?: string
   /** Hide the "เลือกช่องทางการชำระเงิน" caption. */
@@ -29,6 +31,7 @@ export function PaymentMethodSelector({
   onSelectMethod,
   disabled = false,
   showPromptPay = true,
+  showCredit = true,
   autoSelectFirst = true,
   className = '',
   showLabel = true,
@@ -38,7 +41,7 @@ export function PaymentMethodSelector({
   const methods = {
     cash: true,
     promptPay: showPromptPay,
-    credit: true,
+    credit: showCredit,
   }
 
   const enabledList = useMemo(() => {

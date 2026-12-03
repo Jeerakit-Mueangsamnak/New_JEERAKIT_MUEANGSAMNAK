@@ -132,11 +132,13 @@ export const RECEIPT_FORM_NAME = 'ใบเสร็จรับเงิน'
 export const MAIN_BILL_FORM_NAME = 'ใบส่งของ/ใบเสร็จรับเงิน'
 /** Lost / damaged goods of a return are charged on this form (owner 2026-11-09). */
 export const FINE_FORM_NAME = 'ใบชำระค่าปรับ'
+/** รับมัดจำ (owner 2026-12-03): the deposit receipt is printed on this form; it needs the receipt's own data. */
+export const DEPOSIT_RECEIPT_FORM_NAME = 'ใบเสร็จรับเงินมัดจำ'
 
 /** Names of the แบบฟอร์มบิล tab that the POS cart offers (have a form to print with), in the order they were added. */
 export function billFormDocumentNames(names: DocumentName[], templates: DocumentTemplate[]): string[] {
   return names
-    .filter((n) => n.targetGroup === 'BILL' && n.name !== RETURN_FORM_NAME && n.name !== CHECK_FORM_NAME && n.name !== FINE_FORM_NAME && pickBillFormTemplate(templates, n.name))
+    .filter((n) => n.targetGroup === 'BILL' && ![RETURN_FORM_NAME, CHECK_FORM_NAME, FINE_FORM_NAME, DEPOSIT_RECEIPT_FORM_NAME].includes(n.name) && pickBillFormTemplate(templates, n.name))
     .map((n) => n.name)
 }
 
@@ -153,11 +155,30 @@ export function renderBillFormPagesHtml(
   return isBillFormTemplate(template) ? renderFormPages(data, business, template) : []
 }
 
+/** A receipt of รับมัดจำ (ใบเสร็จรับเงินมัดจำ / ใบเสร็จรับเงิน): its lines and money, อ้างอิง and the customer's signature. */
+export interface BillReceiptPrint {
+  data: BillTemplateData
+  referenceNo?: string
+  customerSignature?: string
+}
+
+/** A receipt of รับมัดจำ on its shop form (see renderFormPages). */
+export function renderBillReceiptPagesHtml(
+  print: BillReceiptPrint,
+  business: Partial<BusinessSettings>,
+  template: DocumentTemplate
+): string[] {
+  return isBillFormTemplate(template)
+    ? renderFormPages(print.data, business, template, { referenceNo: print.referenceNo, customerSignature: print.customerSignature })
+    : []
+}
+
 /** One A4 page per 20 items on the same form; the row numbers continue and the totals are on the last page. */
 function renderFormPages(
   data: BillTemplateData,
   business: Partial<BusinessSettings>,
-  template: DocumentTemplate
+  template: DocumentTemplate,
+  extras: { referenceNo?: string; customerSignature?: string } = {}
 ): string[] {
   const pageCount = Math.max(1, Math.ceil(data.items.length / BILL_FORM_ROWS_PER_PAGE))
   const items = data.items.map((i) => ({
@@ -169,6 +190,7 @@ function renderFormPages(
     rentalType: i.rentalType,
     billableDays: i.rentalType === 'DAILY' ? i.billableDays : i.usageCount,
     lineTotal: i.lineTotal,
+    rentalText: i.rentalText,
   }))
   return Array.from({ length: pageCount }, (_, pageIndex) => {
     const formSchema = printedSchema(template)
@@ -197,6 +219,9 @@ function renderFormPages(
         paidAmount: data.paidAmount,
         outstandingAmount: data.outstandingAmount,
         pageLabel: `${pageIndex + 1}/${pageCount}`,
+        referenceNo: extras.referenceNo,
+        // The signature is on the last page, with the totals.
+        customerSignature: pageIndex === pageCount - 1 ? extras.customerSignature : undefined,
         items: items.slice(pageIndex * BILL_FORM_ROWS_PER_PAGE, (pageIndex + 1) * BILL_FORM_ROWS_PER_PAGE),
       },
       undefined,
@@ -220,7 +245,10 @@ export function printFormPages(pages: string[], title?: string): boolean {
  * is not a bill form). `exclude` drops forms that need data the caller does not have (e.g. a return).
  */
 export function billPrintForms(templates: DocumentTemplate[], exclude: string[] = []): DocumentTemplate[] {
-  const names = [...new Set(templates.filter(isBillFormTemplate).map((t) => t.name.trim()))].filter((n) => !exclude.includes(n))
+  // The deposit receipt form needs a receipt's own data: it is printed only from รับมัดจำ / the bill's documents.
+  const names = [...new Set(templates.filter(isBillFormTemplate).map((t) => t.name.trim()))].filter(
+    (n) => !exclude.includes(n) && n !== DEPOSIT_RECEIPT_FORM_NAME
+  )
   return names.map((n) => pickBillFormTemplate(templates, n)).filter((t): t is DocumentTemplate => Boolean(t))
 }
 

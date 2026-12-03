@@ -10,6 +10,7 @@ import { useSystemSettings } from '@/lib/contexts/SystemSettingsContext'
 import React, { useState } from 'react'
 import { BillActionView } from '@/features/bills/components/BillActionView'
 import { BillRevisionView } from '@/features/bills/components/BillRevisionView'
+import { BillReceiptView } from '@/features/bills/components/BillReceiptView'
 import dynamic from 'next/dynamic'
 import { useToast } from '@/components/common/Toast'
 import { FullBill, loadBills as fetchBills, fetchBillsFromSupabase, fetchClosedBills, countClosedBills } from '@/features/bills/services/bill-storage'
@@ -42,6 +43,7 @@ import {
   Edit3,
   Truck,
   Send,
+  HandCoins,
 } from 'lucide-react'
 import { CustomSelect } from '@/components/common/CustomSelect'
 import { CustomDatePicker, getLocalDateString } from '@/components/common/CustomDatePicker'
@@ -120,7 +122,7 @@ export default function BillsPage() {
   }
 
 
-  const [activeWorkflow, setActiveWorkflow] = useState<'RETURN' | 'CORRECTION' | 'EXTENSION' | null>(null)
+  const [activeWorkflow, setActiveWorkflow] = useState<'RETURN' | 'CORRECTION' | 'EXTENSION' | 'RECEIPT' | null>(null)
   const [showDepositRefund, setShowDepositRefund] = useState(false)
   const [showPaymentRefund, setShowPaymentRefund] = useState(false)
   const [showDelivery, setShowDelivery] = useState(false)
@@ -379,7 +381,20 @@ export default function BillsPage() {
 
       {activeWorkflow ? (
         <div className="flex-1 min-h-0 overflow-hidden flex flex-col">
-          {activeWorkflow === 'CORRECTION' || activeWorkflow === 'EXTENSION' ? (
+          {activeWorkflow === 'RECEIPT' ? (
+            <BillReceiptView
+              bill={selectedRowBill}
+              onClose={() => {
+                setActiveWorkflow(null)
+                setSelectedRowBill(null)
+              }}
+              onSaved={async () => {
+                setActiveWorkflow(null)
+                setSelectedRowBill(null)
+                await loadBills()
+              }}
+            />
+          ) : activeWorkflow === 'CORRECTION' || activeWorkflow === 'EXTENSION' ? (
             <BillRevisionView
               bill={selectedRowBill!}
               mode={activeWorkflow}
@@ -551,6 +566,19 @@ export default function BillsPage() {
                       title="แก้ราคา ส่วนลด และค่าขนส่งของบิล"
                     >
                       แก้ไขบิล
+                    </ActionButton>
+
+                    {/* รับมัดจำ (owner 2026-12-03): with a bill picked = a receipt of that bill (its goods); with none = a new
+                        bill whose deposit is taken in the same step. Closed / cancelled bills take no money. */}
+                    <ActionButton
+                      className={BILL_TOOLBAR_BUTTON_CLASSES}
+                      disabled={Boolean(selectedRowBill) && !canRevise(selectedRowBill)}
+                      onClick={() => setActiveWorkflow('RECEIPT')}
+                      variant={!selectedRowBill || canRevise(selectedRowBill) ? 'primary' : 'neutral'}
+                      icon={<HandCoins className="w-3.5 h-3.5" />}
+                      title={selectedRowBill ? `รับเงินมัดจำ / รับชำระ ของบิล ${selectedRowBill.billNo}` : 'รับเงินมัดจำพร้อมสร้างบิลใหม่'}
+                    >
+                      รับมัดจำ
                     </ActionButton>
 
                     <ActionButton
@@ -947,7 +975,13 @@ export default function BillsPage() {
       )}
 
       {/* ประวัติการทำรายการ/เอกสาร: the window of the ดูประวัติ icon (owner 2026-11-11) */}
-      {selectedBillForLog && <BillRecordsModal bill={selectedBillForLog} onClose={() => setSelectedBillForLog(null)} />}
+      {selectedBillForLog && (
+        <BillRecordsModal
+          bill={selectedBillForLog}
+          onClose={() => setSelectedBillForLog(null)}
+          onBillChanged={(fresh) => setBills((prev) => prev.map((b) => (b.id === fresh.id ? fresh : b)))}
+        />
+      )}
 
       {/* Line Notify Modal */}
       {selectedBillForLine && (
