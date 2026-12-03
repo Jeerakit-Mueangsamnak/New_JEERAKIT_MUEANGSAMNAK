@@ -6,6 +6,11 @@ const rpc = vi.fn()
 vi.mock('@/lib/supabase/admin', () => ({ createAdminClient: () => ({ rpc }) }))
 
 describe('readBankAlert', () => {
+  it('reads a real GSB NOW alert (owner 2026-12-03): the amount, not the balance', () => {
+    const text = 'เงินเข้า: มีการฝาก/โอนเงิน 1.00 บาท จากบัญชี KTBA 0098XXXX7700 เข้าบัญชี GSBA 0204XXXX1020 วันที่ 03 ธ.ค. 2569 เวลา 07:13 น. คงเหลือ 1.00 บาท'
+    expect(readBankAlert('GSB NOW', text)).toEqual({ amount: 1, direction: 'IN' })
+    expect(readBankAlert('GSB NOW', text.replace('1.00 บาท จาก', '12,500.50 บาท จาก'))).toEqual({ amount: 12500.5, direction: 'IN' })
+  })
   it('reads money in with บาท, commas and decimals', () => {
     expect(readBankAlert('GSB NOW', 'เงินเข้า 1,250.50 บาท บัญชี 0234XXXX5678')).toEqual({ amount: 1250.5, direction: 'IN' })
   })
