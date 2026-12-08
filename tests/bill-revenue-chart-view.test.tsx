@@ -32,13 +32,26 @@ describe('BillRevenueChart', () => {
     expect(screen.getAllByText('฿1,200.00').length).toBeGreaterThan(0)
     expect(screen.queryByRole('button', { name: 'ช่วงก่อนหน้า' })).toBeNull()
 
-    // the plot is 240 px here (jsdom): 186 px for 7 days, one day ≈ 26.6 px; 40 px ≈ 1.5 days back, not a whole week
+    // the plot is 240 px here (jsdom): 186 px for 7 days, one day ≈ 26.6 px; 40 px ≈ 1.5 days → 2 days back, not a whole week
     const plot = screen.getByRole('img').parentElement!
     await act(async () => {
       fireEvent.pointerDown(plot, { clientX: 100, clientY: 50 })
       fireEvent.pointerMove(plot, { clientX: 140, clientY: 50 })
     })
     expect(screen.getByText(revenueSpan('day', 2, 7).rangeLabel)).toBeTruthy()
+    // one day at a time: the dates on the plot sit on whole days (the last day's centre stays on its slot)
+    await act(async () => {
+      fireEvent.pointerMove(plot, { clientX: 150, clientY: 50 })
+    })
+    expect(screen.getByText(revenueSpan('day', 2, 7).rangeLabel)).toBeTruthy()
+    await act(async () => {
+      fireEvent.pointerMove(plot, { clientX: 160, clientY: 50 })
+    })
+    expect(screen.getByText(revenueSpan('day', 2, 7).rangeLabel)).toBeTruthy()
+    await act(async () => {
+      fireEvent.pointerMove(plot, { clientX: 170, clientY: 50 })
+    })
+    expect(screen.getByText(revenueSpan('day', 3, 7).rangeLabel)).toBeTruthy()
     // far back: the next 28 days are read
     await act(async () => {
       fireEvent.pointerMove(plot, { clientX: 900, clientY: 50 })
@@ -63,5 +76,23 @@ describe('BillRevenueChart', () => {
     expect(tip.textContent).toContain(w.buckets[6].label)
     expect(tip.textContent).toContain('นั่งร้าน')
     expect(tip.textContent).toContain('฿1,200.00')
+  })
+
+  it('every read stays within what the server takes (4000 days), years too; the clip id is a plain id', async () => {
+    m.rpc.mockResolvedValue([])
+    await act(async () => {
+      render(<BillRevenueChart />)
+    })
+    for (const name of ['สัปดาห์', 'เดือน', 'ปี']) {
+      await act(async () => {
+        fireEvent.click(screen.getByRole('tab', { name }))
+      })
+    }
+    for (const [, a] of m.rpc.mock.calls as Array<[string, { p_from: string; p_to: string }]>) {
+      expect((Date.parse(a.p_to) - Date.parse(a.p_from)) / 86_400_000).toBeLessThanOrEqual(4000)
+    }
+    expect(m.rpc.mock.calls.some(([, a]) => a.p_unit === 'year')).toBe(true)
+    const clip = document.querySelector('clipPath')!
+    expect(clip.id).toMatch(/^[a-zA-Z0-9_-]+$/)
   })
 })

@@ -25,8 +25,8 @@ import { dbErrorMessage } from '@/lib/db/rpc'
 /**
  * กราฟรายได้ หน้าจัดการบิล (owner 2026-12-08, in place of the four count cards; owner only): a line per product
  * (the top 5 of what is on screen, the rest as "อื่น ๆ"), by วัน (7 days across) / สัปดาห์ / เดือน / ปี.
- * The chart is one long strip: drag it (finger, mouse, trackpad) and it follows the hand like a rope, a flick keeps it
- * sliding and slowing down (no jump of a whole window, no ‹ › buttons). Older periods load before they come into view.
+ * The chart is one long strip: drag it (finger, mouse, trackpad) and it follows the hand like a rope one period (day) at
+ * a time, a flick keeps it stepping and slowing down (no jump of a whole window, no ‹ › buttons). Older periods load before they come into view.
  * Pointing at or tapping a point shows that period's amount. It fills the box it is put in (the page gives it 40%).
  */
 
@@ -34,8 +34,9 @@ const MIN_PLOT_HEIGHT = 80
 const PAD = { left: 44, right: 10, top: 8, bottom: 20 }
 /** A tap moves less than this; more is a drag. */
 const TAP_PX = 8
-/** Periods read in one go from the server, per window width. */
-const CHUNK_WINDOWS = 4
+/** Periods read in one go from the server, per window width (years: 2 windows = 10 years, the server takes at most
+ *  4000 days in one read). */
+const chunkWindows = (unit: RevenueUnit) => (unit === 'year' ? 2 : 4)
 /** After a flick: speed kept per 16 ms frame, and the speed (px/ms) under which it stops. */
 const FRICTION = 0.95
 const STOP_SPEED = 0.02
@@ -47,10 +48,12 @@ const axisMoney = (v: number) => {
 }
 
 export function BillRevenueChart() {
-  const clipId = useId()
+  // React's id has colons (":r0:"), which iPad Safari cannot follow in url(#…): the lines were not drawn there
+  const clipId = `revenue-clip-${useId().replace(/[^a-zA-Z0-9_-]/g, '')}`
   const [unit, setUnit] = useState<RevenueUnit>('day')
   const count = countOf(unit)
-  /** How far back the right edge is, in periods (0 = the current period at the right edge; 2.5 = two and a half back). */
+  /** How far back the right edge is, in whole periods (0 = the current period at the right edge). The hand moves a finer
+   *  position (posRef); the chart steps one period at a time (owner 2026-12-08: "ขยับทีละ 1 วัน"). */
   const [pos, setPos] = useState(0)
   /** Where the chart came to rest: the lines (top 5) are chosen there, so they do not swap while dragging. */
   const [rest, setRest] = useState(0)
@@ -81,7 +84,7 @@ export function BillRevenueChart() {
   const xOf = (k: number) => PAD.left + innerW - step / 2 - (k - pos) * step
 
   // ── data, read in chunks of periods (chunk j = periods j*C .. j*C+C-1), kept per unit
-  const chunk = count * CHUNK_WINDOWS
+  const chunk = count * chunkWindows(unit)
   const [chunks, setChunks] = useState<Record<string, RevenueRow[]>>({})
   const [failed, setFailed] = useState<string | null>(null)
   const asked = useRef(new Set<string>())
@@ -158,10 +161,14 @@ export function BillRevenueChart() {
   const moveTo = (p: number) => {
     const next = Math.max(0, p)
     posRef.current = next
-    setPos(next)
+    setPos(Math.round(next))
     return next
   }
-  const settle = () => setRest(posRef.current)
+  /** At rest the hand's position becomes the whole period shown. */
+  const settle = () => {
+    posRef.current = Math.round(posRef.current)
+    setRest(posRef.current)
+  }
   useEffect(
     () => () => {
       if (anim.current !== null) cancelAnimationFrame(anim.current)
