@@ -27,7 +27,6 @@ import {
 import { isPinCancelled } from '@/lib/db/pin-confirm'
 import { dbErrorMessage } from '@/lib/db/rpc'
 import {
-  Search,
   RefreshCw,
   Printer,
   CheckCircle2,
@@ -41,13 +40,10 @@ import {
   Send,
   HandCoins,
 } from 'lucide-react'
-import { CustomSelect } from '@/components/common/CustomSelect'
 import { CustomDatePicker, getLocalDateString } from '@/components/common/CustomDatePicker'
 import {
   ActionButton,
   COMMAND_BUTTON_SIZE_CLASSES,
-  SEARCH_INPUT_CLASSES,
-  SEARCH_ICON_CLASSES,
   TABLE_TOOLBAR_CLASSES, TABLE_LINE_COLOUR_CLASSES, ROW_ICON_BUTTON_CLASSES, BUTTON_FUNCTION_COLOURS } from '@/components/common/ActionButton'
 import { DataTableFrame, DATA_TABLE_CLASSES, DATA_TABLE_THEAD_CLASSES, DATA_TABLE_TH_CLASSES } from '@/components/common/DataTableFrame'
 import { useAutoFitPageSize } from '@/lib/hooks/useAutoFitPageSize'
@@ -84,10 +80,8 @@ export default function BillsPage() {
   const [bills, setBills] = useState<FullBill[]>([])
   const [isLoading, setIsLoading] = useState(false)
   const [billLoadError, setBillLoadError] = useState<string | null>(null)
-  const [searchTerm, setSearchTerm] = useState('')
   // Owner 2026-11-02: one dropdown for bills still in work + one button that shows closed bills only
   // (named "บิลที่ปิดแล้ว" since 2026-11-05; it used to read "บิลทั้งหมด").
-  const [statusFilter, setStatusFilter] = useState<string>('ALL')
   const [showClosedBills, setShowClosedBills] = useState(false)
   // บิลที่ปิดแล้ว come from the server for a period (owner 2026-11-11: the last 3 months first, any period
   // through the two date boxes); the app itself keeps only bills still in work loaded.
@@ -190,8 +184,7 @@ export default function BillsPage() {
     loadBills(false)
   }, [loadBills])
 
-  // Closed bills of the chosen period, searched on the server (bill no / customer name / phone)
-  // a moment after typing stops.
+  // Closed bills of the chosen period (owner 2026-12-08: no search box)
   React.useEffect(() => {
     if (!showClosedBills) return
     let alive = true
@@ -200,7 +193,6 @@ export default function BillsPage() {
       fetchClosedBills({
         from: closedFrom ? getLocalDateString(closedFrom) : undefined,
         to: closedTo ? getLocalDateString(closedTo) : undefined,
-        search: searchTerm.trim() || undefined,
       })
         .then((list) => {
           if (!alive) return
@@ -219,7 +211,7 @@ export default function BillsPage() {
       clearTimeout(timer)
       setClosedLoading(false)
     }
-  }, [showClosedBills, closedFrom, closedTo, searchTerm])
+  }, [showClosedBills, closedFrom, closedTo])
 
   // Keep the selected bill in step with every reload, so the toolbar and the modals
   // (delivery, deposit, refund) see the bill's current status and quantities.
@@ -230,26 +222,11 @@ export default function BillsPage() {
   const getOverdueDays = (bill: FullBill) => getBillOverdueDays(bill)
 
   // Filtered List
-  const filteredBills = (showClosedBills ? closedBills : bills).filter((b) => {
-    const term = searchTerm.toLowerCase()
-    const matchesSearch =
-      b.billNo.toLowerCase().includes(term) ||
-      b.customerName.toLowerCase().includes(term) ||
-      b.customerPhone.toLowerCase().includes(term)
-
-    // "บิลที่ปิดแล้ว" button: closed bills only. Otherwise only bills still in work
-    // (not closed / cancelled / void), narrowed by the status dropdown.
-    if (showClosedBills) return matchesSearch && b.rentalStatus === 'CLOSED'
-    if (['CLOSED', 'CANCELLED', 'VOID'].includes(b.rentalStatus)) return false
-
-    let matchesStatus = true
-    if (statusFilter === 'PAID') matchesStatus = b.paymentStatus === 'PAID'
-    else if (statusFilter === 'UNPAID') matchesStatus = b.rentalStatus !== 'DRAFT' && ['UNPAID', 'PARTIAL'].includes(b.paymentStatus)
-    else if (statusFilter === 'RETURNED') matchesStatus = b.rentalStatus === 'RETURNED'
-    else if (statusFilter === 'NOT_RETURNED') matchesStatus = ['RENTING', 'PARTIAL_RETURNED'].includes(b.rentalStatus)
-
-    return matchesSearch && matchesStatus
-  })
+  // "บิลที่ปิดแล้ว" button: closed bills only. Otherwise only bills still in work (not closed / cancelled / void).
+  // Owner 2026-12-08: no search box and no status dropdown.
+  const filteredBills = (showClosedBills ? closedBills : bills).filter((b) =>
+    showClosedBills ? b.rentalStatus === 'CLOSED' : !['CLOSED', 'CANCELLED', 'VOID'].includes(b.rentalStatus)
+  )
 
   // Bills table: scrolls inside its area, more rows load near the bottom
   const {
@@ -262,10 +239,10 @@ export default function BillsPage() {
     totalItems: filteredBills.length,
   })
 
-  // Reset page when search or filters change
+  // Back to the first rows when the list changes
   React.useEffect(() => {
     setBillsCurrentPage(1)
-  }, [searchTerm, statusFilter, showClosedBills, closedBills, setBillsCurrentPage])
+  }, [showClosedBills, closedBills, setBillsCurrentPage])
 
   const paginatedBills = filteredBills.slice(0, billsEndIndex)
 
@@ -411,68 +388,15 @@ export default function BillsPage() {
       ) : (
         <>
           <div className="flex-1 min-h-0 bg-white dark:bg-slate-800 rounded-2xl border border-slate-200 dark:border-slate-700 shadow-sm flex flex-col overflow-hidden">
-            {/* รายได้ (owner 2026-12-08): a line chart per product in place of the four count cards; the owner only */}
-            {isOwner && <BillRevenueChart />}
-            {/* Filter Toolbar */}
-          <div className={`${TABLE_TOOLBAR_CLASSES} flex flex-col`}>
-            {/* Row 1: Search & Filter Dropdowns */}
-            <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
-              <div className="relative flex-1 min-w-0">
-                <Search className={SEARCH_ICON_CLASSES} />
-                <input
-                  type="text"
-                  placeholder="ค้นหาเลขบิล, ชื่อลูกค้า หรือ เบอร์โทรศัพท์..."
-                  value={searchTerm}
-                  onChange={(e) => setSearchTerm(e.target.value)}
-                  className={SEARCH_INPUT_CLASSES}
-                />
+            {/* รายได้ (owner 2026-12-08): a line chart per product in place of the four count cards; the owner only.
+                The chart takes 40% of the height, the buttons and the bills table the other 60%. */}
+            {isOwner && (
+              <div className={`h-[40%] shrink-0 min-h-0 border-b ${TABLE_LINE_COLOUR_CLASSES}`}>
+                <BillRevenueChart />
               </div>
-
-              <div className="flex items-center gap-2 shrink-0">
-                <div className="w-36 sm:w-44">
-                  <CustomSelect
-                    value={statusFilter}
-                    onChange={(val) => setStatusFilter(String(val))}
-                    disabled={showClosedBills}
-                    options={[
-                      { value: 'ALL', label: 'ทั้งหมด' },
-                      { value: 'PAID', label: 'ชำระแล้ว' },
-                      { value: 'UNPAID', label: 'ค้างชำระ' },
-                      { value: 'RETURNED', label: 'คืนครบ' },
-                      { value: 'NOT_RETURNED', label: 'ค้างคืน' },
-                    ]}
-                    align="left"
-                    direction="down"
-                  />
-                </div>
-
-                <ActionButton
-                  type="button"
-                  className="w-36 sm:w-44 justify-center"
-                  variant={showClosedBills ? 'active' : 'neutral'}
-                  aria-pressed={showClosedBills}
-                  onClick={() => setShowClosedBills((v) => !v)}
-                  title={showClosedBills ? 'กลับไปดูบิลที่กำลังทำงานอยู่' : 'ดูบิลที่ปิดไปแล้ว'}
-                >
-                  บิลที่ปิดแล้ว
-                </ActionButton>
-                {showClosedBills && (
-                  <>
-                    <div className="w-28 sm:w-32 shrink-0">
-                      <CustomDatePicker value={closedFrom} onChange={setClosedFrom} placeholder="ตั้งแต่วันที่" />
-                    </div>
-                    <span className="text-slate-600 dark:text-slate-400 text-xs font-bold shrink-0">-</span>
-                    <div className="w-28 sm:w-32 shrink-0">
-                      <CustomDatePicker value={closedTo} onChange={setClosedTo} placeholder="ถึงวันที่" />
-                    </div>
-                  </>
-                )}
-              </div>
-            </div>
-
-            {/* Row 2: One toolbar row even after selecting a bill. On very narrow screens,
-                allow horizontal scrolling inside this row rather than wrapping controls. */}
-            <div className={`border-t ${TABLE_LINE_COLOUR_CLASSES} pt-2 overflow-x-auto`}>
+            )}
+            {/* Toolbar: one row of buttons. On very narrow screens the row scrolls sideways rather than wrapping. */}
+          <div className={`${TABLE_TOOLBAR_CLASSES} overflow-x-auto`}>
               <div data-testid="bill-toolbar" className="flex w-max min-w-full flex-nowrap items-center gap-1 shrink-0">
                   <>
                     {/* จัดการบิล: the return / payment workspace of the selected bill. A cancelled / void bill holds
@@ -563,9 +487,31 @@ export default function BillsPage() {
                       สั่งงาน
                     </ActionButton>
                   </>
+                {/* บิลที่ปิดแล้ว (owner 2026-12-08: in the button row; the search box and status dropdown are gone) */}
+                <div className="ml-auto flex items-center gap-1 shrink-0">
+                  <ActionButton
+                    type="button"
+                    className={BILL_TOOLBAR_BUTTON_CLASSES}
+                    variant={showClosedBills ? 'active' : 'neutral'}
+                    aria-pressed={showClosedBills}
+                    onClick={() => setShowClosedBills((v) => !v)}
+                    title={showClosedBills ? 'กลับไปดูบิลที่กำลังทำงานอยู่' : 'ดูบิลที่ปิดไปแล้ว'}
+                  >
+                    บิลที่ปิดแล้ว
+                  </ActionButton>
+                  {showClosedBills && (
+                    <>
+                      <div className="w-28 sm:w-32 shrink-0">
+                        <CustomDatePicker value={closedFrom} onChange={setClosedFrom} placeholder="ตั้งแต่วันที่" />
+                      </div>
+                      <span className="text-slate-600 dark:text-slate-400 text-xs font-bold shrink-0">-</span>
+                      <div className="w-28 sm:w-32 shrink-0">
+                        <CustomDatePicker value={closedTo} onChange={setClosedTo} placeholder="ถึงวันที่" />
+                      </div>
+                    </>
+                  )}
+                </div>
               </div>
-
-            </div>
           </div>
 
           {billLoadError && (

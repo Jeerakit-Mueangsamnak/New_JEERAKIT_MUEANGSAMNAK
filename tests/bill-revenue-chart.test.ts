@@ -6,13 +6,13 @@ import { REVENUE_OTHER_KEY, revenueChartData, revenueWindow, type RevenueRow } f
 const today = new Date(2026, 11, 8) // Tue 8 Dec 2026
 
 describe('revenueWindow', () => {
-  it('days: the last 14 days up to today; one step back is the 14 before', () => {
+  it('days: the last 7 days up to today (owner 2026-12-08); one step back is the 7 before', () => {
     const w = revenueWindow('day', 0, today)
-    expect(w.buckets).toHaveLength(14)
-    expect(w.from).toBe('2026-11-25')
+    expect(w.buckets).toHaveLength(7)
+    expect(w.from).toBe('2026-12-02')
     expect(w.to).toBe('2026-12-09')
-    expect(w.buckets[13]).toEqual({ key: '2026-12-08', label: '8 ธ.ค.' })
-    expect(w.rangeLabel).toBe('25 พ.ย. – 8 ธ.ค. 2569')
+    expect(w.buckets[6]).toEqual({ key: '2026-12-08', label: '8 ธ.ค.' })
+    expect(w.rangeLabel).toBe('2 ธ.ค. – 8 ธ.ค. 2569')
     const back = revenueWindow('day', 1, today)
     expect(back.to).toBe(w.from)
   })
@@ -51,14 +51,14 @@ describe('revenueChartData', () => {
     expect(d.series[0].total).toBe(500)
     expect(d.series[5].total).toBe(150)
     expect(d.total).toBe(2050)
-    const last = d.points[13]
+    const last = d.points[6]
     expect(last.a).toBe(500)
     expect(last.b).toBe(0)
-    expect(d.points[12].b).toBe(500)
+    expect(d.points[5].b).toBe(500)
   })
 
   it('rows outside the window are left out; nothing = no lines', () => {
     expect(revenueChartData([row('2026-01-01', 'a', 100)], win)).toMatchObject({ series: [], total: 0 })
-    expect(revenueChartData([], win).points).toHaveLength(14)
+    expect(revenueChartData([], win).points).toHaveLength(7)
   })
 })

@@ -9,7 +9,7 @@ export type RevenueUnit = 'day' | 'week' | 'month' | 'year'
 
 /** How many periods one window shows. */
 export const REVENUE_UNITS: ReadonlyArray<{ id: RevenueUnit; label: string; count: number }> = [
-  { id: 'day', label: 'วัน', count: 14 },
+  { id: 'day', label: 'วัน', count: 7 },
   { id: 'week', label: 'สัปดาห์', count: 12 },
   { id: 'month', label: 'เดือน', count: 12 },
   { id: 'year', label: 'ปี', count: 5 },
