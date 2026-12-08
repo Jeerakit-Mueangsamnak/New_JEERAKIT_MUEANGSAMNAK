@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { REVENUE_OTHER_KEY, revenueChartData, revenueWindow, type RevenueRow } from '@/features/bills/utils/revenue-chart'
+import { REVENUE_OTHER_KEY, revenueChartData, revenueSpan, revenueWindow, type RevenueRow } from '@/features/bills/utils/revenue-chart'
 
 /** กราฟรายได้ หน้าจัดการบิล (owner 2026-12-08): windows of days / weeks / months / years, a line per product. */
 
@@ -60,5 +60,22 @@ describe('revenueChartData', () => {
   it('rows outside the window are left out; nothing = no lines', () => {
     expect(revenueChartData([row('2026-01-01', 'a', 100)], win)).toMatchObject({ series: [], total: 0 })
     expect(revenueChartData([], win).points).toHaveLength(7)
+  })
+})
+
+describe('revenueSpan / fixed lines', () => {
+  it('a span can start at any period back (free sliding), oldest first', () => {
+    const s = revenueSpan('day', 3, 7, today)
+    expect(s.buckets[6].key).toBe('2026-12-05')
+    expect(s.buckets[0].key).toBe('2026-11-29')
+  })
+
+  it('lines chosen before stay (with their colours) while other days are drawn', () => {
+    const win = revenueWindow('day', 0, today)
+    const rows: RevenueRow[] = [{ b: '2026-12-08', p: 'a', n: 'A', a: 100 }, { b: '2026-12-08', p: 'b', n: 'B', a: 50 }]
+    const fixed = revenueChartData(rows, win).series
+    const other = revenueChartData([...rows, { b: '2026-12-07', p: 'c', n: 'C', a: 999 }], win, fixed)
+    expect(other.series.map((s) => s.key)).toEqual(['a', 'b', REVENUE_OTHER_KEY])
+    expect(other.series[0].color).toBe(fixed[0].color)
   })
 })

@@ -2,9 +2,9 @@
 import React from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
-import { revenueWindow } from '@/features/bills/utils/revenue-chart'
+import { revenueSpan, revenueWindow } from '@/features/bills/utils/revenue-chart'
 
-/** กราฟรายได้ (owner 2026-12-08): 7 days first, ‹ › moves the window, a tap on a point shows its amount. */
+/** กราฟรายได้ (owner 2026-12-08): 7 days first, dragged freely like a rope, a tap on a point shows its amount. */
 
 const m = vi.hoisted(() => ({ rpc: vi.fn() }))
 vi.mock('@/lib/db/rpc', () => ({ rpc: m.rpc, dbErrorMessage: (s: string) => s }))
@@ -19,18 +19,32 @@ afterEach(() => {
 })
 
 describe('BillRevenueChart', () => {
-  it('opens on the last 7 days, shows the total, and ‹ asks the 7 days before', async () => {
+  it('opens on the last 7 days with the total; dragging slides it freely and reads older days before they show', async () => {
     const w = revenueWindow('day', 0)
     m.rpc.mockResolvedValue([{ b: w.buckets[6].key, p: 'a', n: 'นั่งร้าน', a: 1200 }])
     await act(async () => {
       render(<BillRevenueChart />)
     })
-    expect(m.rpc).toHaveBeenCalledWith('bills_revenue_chart', { p_unit: 'day', p_from: w.from, p_to: w.to })
+    // one read of 4 windows (28 days) from today back
+    const first = revenueSpan('day', 0, 28)
+    expect(m.rpc).toHaveBeenCalledWith('bills_revenue_chart', { p_unit: 'day', p_from: first.from, p_to: first.to })
+    expect(screen.getByText(w.rangeLabel)).toBeTruthy()
     expect(screen.getAllByText('฿1,200.00').length).toBeGreaterThan(0)
+    expect(screen.queryByRole('button', { name: 'ช่วงก่อนหน้า' })).toBeNull()
+
+    // the plot is 240 px here (jsdom): 186 px for 7 days, one day ≈ 26.6 px; 40 px ≈ 1.5 days back, not a whole week
+    const plot = screen.getByRole('img').parentElement!
     await act(async () => {
-      fireEvent.click(screen.getByRole('button', { name: 'ช่วงก่อนหน้า' }))
+      fireEvent.pointerDown(plot, { clientX: 100, clientY: 50 })
+      fireEvent.pointerMove(plot, { clientX: 140, clientY: 50 })
     })
-    expect(m.rpc).toHaveBeenLastCalledWith('bills_revenue_chart', { p_unit: 'day', p_from: revenueWindow('day', 1).from, p_to: w.from })
+    expect(screen.getByText(revenueSpan('day', 2, 7).rangeLabel)).toBeTruthy()
+    // far back: the next 28 days are read
+    await act(async () => {
+      fireEvent.pointerMove(plot, { clientX: 900, clientY: 50 })
+    })
+    const second = revenueSpan('day', 28, 28)
+    expect(m.rpc).toHaveBeenCalledWith('bills_revenue_chart', { p_unit: 'day', p_from: second.from, p_to: second.to })
   })
 
   it('a tap on the plot shows the nearest point: day, product and amount', async () => {

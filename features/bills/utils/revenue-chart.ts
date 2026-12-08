@@ -1,13 +1,14 @@
 import { THAI_MONTH_SHORT, toLocalDateString } from '@/features/reports/services/report-data-common'
 
 /**
- * กราฟรายได้ หน้าจัดการบิล (owner 2026-12-08): one line per product over a window of days / weeks / months / years;
- * ‹ › (or a swipe) moves the window back and forward. The server sums each period (bills_revenue_chart).
+ * กราฟรายได้ หน้าจัดการบิล (owner 2026-12-08): one line per product over days / weeks / months / years; the chart is
+ * one long strip dragged freely like a rope (no jump of a whole window). The server sums each period (bills_revenue_chart).
+ * A period is counted back from the current one: k = 0 is today / this week / this month / this year, k = 1 the one before.
  */
 
 export type RevenueUnit = 'day' | 'week' | 'month' | 'year'
 
-/** How many periods one window shows. */
+/** How many periods the chart shows across its width. */
 export const REVENUE_UNITS: ReadonlyArray<{ id: RevenueUnit; label: string; count: number }> = [
   { id: 'day', label: 'วัน', count: 7 },
   { id: 'week', label: 'สัปดาห์', count: 12 },
@@ -40,7 +41,7 @@ export interface RevenueWindow {
   rangeLabel: string
 }
 
-const countOf = (unit: RevenueUnit) => REVENUE_UNITS.find((u) => u.id === unit)?.count ?? 14
+export const countOf = (unit: RevenueUnit) => REVENUE_UNITS.find((u) => u.id === unit)?.count ?? 14
 const thaiYear = (d: Date) => d.getFullYear() + 543
 
 /** Start of the period that holds `d` (week = Monday, as the server). */
@@ -67,10 +68,14 @@ function bucketLabel(unit: RevenueUnit, d: Date): string {
   return `${d.getDate()} ${THAI_MONTH_SHORT[d.getMonth()]}`
 }
 
-/** The window `offset` steps back from the one ending with the current period (0 = latest). */
+/** The window `offset` whole windows back from the one ending with the current period (0 = latest). */
 export function revenueWindow(unit: RevenueUnit, offset: number, today = new Date()): RevenueWindow {
-  const count = countOf(unit)
-  const last = addPeriods(unit, periodStart(unit, today), -Math.max(0, offset) * count)
+  return revenueSpan(unit, Math.max(0, offset) * countOf(unit), countOf(unit), today)
+}
+
+/** `count` periods, the newest being period `newest` (k), oldest first. */
+export function revenueSpan(unit: RevenueUnit, newest: number, count: number, today = new Date()): RevenueWindow {
+  const last = addPeriods(unit, periodStart(unit, today), -Math.max(0, Math.floor(newest)))
   const first = addPeriods(unit, last, -(count - 1))
   const end = addPeriods(unit, last, 1)
   const buckets = Array.from({ length: count }, (_, i) => {
@@ -98,8 +103,9 @@ export interface RevenueSeries {
 /**
  * The chart's lines and points: the top products of the window by revenue, then one "อื่น ๆ" line for every other
  * product and the lines without a product. Each point holds every line's amount for that period (0 when none).
+ * `fixed` keeps the lines (and their colours) chosen before: while the chart is dragged the lines do not swap.
  */
-export function revenueChartData(rows: RevenueRow[], win: RevenueWindow): {
+export function revenueChartData(rows: RevenueRow[], win: RevenueWindow, fixed?: readonly RevenueSeries[]): {
   series: RevenueSeries[]
   points: Array<Record<string, number | string>>
   total: number
@@ -112,10 +118,12 @@ export function revenueChartData(rows: RevenueRow[], win: RevenueWindow): {
     cur.total += Number(r.a) || 0
     byProduct.set(r.p, cur)
   }
-  const top = [...byProduct.entries()]
-    .filter(([, v]) => v.total > 0)
-    .sort((a, b) => b[1].total - a[1].total)
-    .slice(0, REVENUE_TOP_PRODUCTS)
+  const top: Array<[string, { name: string; color?: string }]> = fixed
+    ? fixed.filter((f) => f.key !== REVENUE_OTHER_KEY).map((f) => [f.key, { name: f.name, color: f.color }])
+    : [...byProduct.entries()]
+        .filter(([, v]) => v.total > 0)
+        .sort((a, b) => b[1].total - a[1].total)
+        .slice(0, REVENUE_TOP_PRODUCTS)
   const topIds = new Set(top.map(([id]) => id))
   const keyOf = (r: RevenueRow) => (r.p && topIds.has(r.p) ? r.p : REVENUE_OTHER_KEY)
 
@@ -129,7 +137,7 @@ export function revenueChartData(rows: RevenueRow[], win: RevenueWindow): {
     points[i][k] = Math.round(((Number(points[i][k]) || 0) + a) * 100) / 100
     totals.set(k, (totals.get(k) ?? 0) + a)
   }
-  const series: RevenueSeries[] = top.map(([id, v], i) => ({ key: id, name: v.name, color: COLOURS[i], total: Math.round((totals.get(id) ?? 0) * 100) / 100 }))
+  const series: RevenueSeries[] = top.map(([id, v], i) => ({ key: id, name: v.name, color: ('color' in v && v.color) || COLOURS[i], total: Math.round((totals.get(id) ?? 0) * 100) / 100 }))
   if (totals.has(REVENUE_OTHER_KEY)) {
     series.push({ key: REVENUE_OTHER_KEY, name: REVENUE_OTHER_LABEL, color: OTHER_COLOUR, total: Math.round(totals.get(REVENUE_OTHER_KEY)! * 100) / 100 })
   }

@@ -1,7 +1,6 @@
 'use client'
 
-import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { ChevronLeft, ChevronRight } from 'lucide-react'
+import React, { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import {
   ACTION_BUTTON_BASE_CLASSES,
   BUTTON_FUNCTION_COLOURS,
@@ -11,22 +10,35 @@ import {
   TAB_CONTAINER_CLASSES,
 } from '@/components/common/ActionButton'
 import { formatBaht } from '@/features/bills/utils/bill-workspace'
-import { REVENUE_UNITS, revenueChartData, revenueWindow, type RevenueRow, type RevenueUnit } from '@/features/bills/utils/revenue-chart'
+import {
+  REVENUE_UNITS,
+  countOf,
+  revenueChartData,
+  revenueSpan,
+  type RevenueRow,
+  type RevenueSeries,
+  type RevenueUnit,
+} from '@/features/bills/utils/revenue-chart'
 import { cachedRevenueRows, fetchRevenueRows } from '@/features/bills/services/revenue-chart-service'
 import { dbErrorMessage } from '@/lib/db/rpc'
 
 /**
  * กราฟรายได้ หน้าจัดการบิล (owner 2026-12-08, in place of the four count cards; owner only): a line per product
- * (the top 5 of the window, the rest as "อื่น ๆ"), by วัน (7 days first) / สัปดาห์ / เดือน / ปี; ‹ › or a swipe moves back and
- * forward. It fills the box it is put in (the page gives it 40% of the height). Pointing at or tapping a point shows that
- * period's amount (owner 2026-12-08).
+ * (the top 5 of what is on screen, the rest as "อื่น ๆ"), by วัน (7 days across) / สัปดาห์ / เดือน / ปี.
+ * The chart is one long strip: drag it (finger, mouse, trackpad) and it follows the hand like a rope, a flick keeps it
+ * sliding and slowing down (no jump of a whole window, no ‹ › buttons). Older periods load before they come into view.
+ * Pointing at or tapping a point shows that period's amount. It fills the box it is put in (the page gives it 40%).
  */
 
 const MIN_PLOT_HEIGHT = 80
 const PAD = { left: 44, right: 10, top: 8, bottom: 20 }
-const SWIPE_PX = 50
-/** A tap moves less than this; more is a swipe. */
-const TAP_PX = 10
+/** A tap moves less than this; more is a drag. */
+const TAP_PX = 8
+/** Periods read in one go from the server, per window width. */
+const CHUNK_WINDOWS = 4
+/** After a flick: speed kept per 16 ms frame, and the speed (px/ms) under which it stops. */
+const FRICTION = 0.95
+const STOP_SPEED = 0.02
 
 const axisMoney = (v: number) => {
   const a = Math.abs(v)
@@ -35,33 +47,15 @@ const axisMoney = (v: number) => {
 }
 
 export function BillRevenueChart() {
+  const clipId = useId()
   const [unit, setUnit] = useState<RevenueUnit>('day')
-  const [offset, setOffset] = useState(0)
-  const win = useMemo(() => revenueWindow(unit, offset), [unit, offset])
-  const [rows, setRows] = useState<RevenueRow[] | null>(() => cachedRevenueRows(unit, win.from, win.to)?.rows ?? null)
-  const [loading, setLoading] = useState(false)
-  const [error, setError] = useState<string | null>(null)
-  const [reload, setReload] = useState(0)
+  const count = countOf(unit)
+  /** How far back the right edge is, in periods (0 = the current period at the right edge; 2.5 = two and a half back). */
+  const [pos, setPos] = useState(0)
+  /** Where the chart came to rest: the lines (top 5) are chosen there, so they do not swap while dragging. */
+  const [rest, setRest] = useState(0)
 
-  useEffect(() => {
-    let alive = true
-    const hit = cachedRevenueRows(unit, win.from, win.to)
-    setRows(hit?.rows ?? null)
-    setError(null)
-    if (hit?.fresh) return
-    setLoading(true)
-    fetchRevenueRows(unit, win.from, win.to)
-      .then((r) => alive && setRows(r))
-      .catch((e: unknown) => alive && setError(dbErrorMessage(e instanceof Error ? e.message : String(e))))
-      .finally(() => alive && setLoading(false))
-    return () => {
-      alive = false
-    }
-  }, [unit, win.from, win.to, reload])
-
-  const data = useMemo(() => revenueChartData(rows ?? [], win), [rows, win])
-
-  // the plot is drawn at the real size of its box (text never stretches)
+  // ── the plot is drawn at the real size of its box (text never stretches)
   const boxRef = useRef<HTMLDivElement>(null)
   const [width, setWidth] = useState(600)
   const [height, setHeight] = useState(160)
@@ -79,62 +73,142 @@ export function BillRevenueChart() {
     ro.observe(el)
     return () => ro.disconnect()
   }, [])
-
-  /** The point shown with its amount: period index + line. */
-  const [tip, setTip] = useState<{ i: number; key: string } | null>(null)
-  useEffect(() => setTip(null), [unit, offset])
-
-  const older = () => setOffset((o) => o + 1)
-  const newer = () => setOffset((o) => Math.max(0, o - 1))
-  const swipeFrom = useRef<number | null>(null)
-
   const innerW = width - PAD.left - PAD.right
   const innerH = height - PAD.top - PAD.bottom
+  /** Width of one period on screen. */
+  const step = innerW / count
+  /** Centre of period k on screen. */
+  const xOf = (k: number) => PAD.left + innerW - step / 2 - (k - pos) * step
+
+  // ── data, read in chunks of periods (chunk j = periods j*C .. j*C+C-1), kept per unit
+  const chunk = count * CHUNK_WINDOWS
+  const [chunks, setChunks] = useState<Record<string, RevenueRow[]>>({})
+  const [failed, setFailed] = useState<string | null>(null)
+  const asked = useRef(new Set<string>())
+  const chunkKey = useCallback((j: number) => `${unit}|${j}`, [unit])
+  const drawnNewest = Math.max(0, Math.floor(pos) - 1)
+  const drawnOldest = Math.ceil(pos) + count
+  useEffect(() => {
+    if (failed) return
+    // what is drawn, plus one more window further back, so it is there before it is reached
+    const first = Math.floor(drawnNewest / chunk)
+    const last = Math.floor((drawnOldest + count) / chunk)
+    for (let j = first; j <= last; j++) {
+      const key = chunkKey(j)
+      if (asked.current.has(key)) continue
+      asked.current.add(key)
+      const span = revenueSpan(unit, j * chunk, chunk)
+      // read within the last minute: shown at once (and read again only when older)
+      const hit = cachedRevenueRows(unit, span.from, span.to)
+      if (hit) setChunks((c) => ({ ...c, [key]: hit.rows }))
+      if (hit?.fresh) continue
+      fetchRevenueRows(unit, span.from, span.to)
+        .then((rows) => setChunks((c) => ({ ...c, [key]: rows })))
+        .catch((e: unknown) => {
+          asked.current.delete(key)
+          setFailed(dbErrorMessage(e instanceof Error ? e.message : String(e)))
+        })
+    }
+  }, [unit, chunk, count, drawnNewest, drawnOldest, chunkKey, failed])
+  const rows = useMemo(
+    () => Object.entries(chunks).filter(([k]) => k.startsWith(`${unit}|`)).flatMap(([, r]) => r),
+    [chunks, unit]
+  )
+  let loading = false
+  for (let j = Math.floor(drawnNewest / chunk); j <= Math.floor(drawnOldest / chunk); j++) if (!chunks[chunkKey(j)]) loading = true
+
+  // ── lines: chosen where the chart rests; drawn for every period on screen (plus one each side)
+  const restSpan = useMemo(() => revenueSpan(unit, Math.max(0, Math.round(rest)), count), [unit, rest, count])
+  const fixed: RevenueSeries[] = useMemo(() => revenueChartData(rows, restSpan).series, [rows, restSpan])
+  const drawnSpan = useMemo(() => revenueSpan(unit, drawnNewest, drawnOldest - drawnNewest + 1), [unit, drawnNewest, drawnOldest])
+  const drawn = useMemo(() => revenueChartData(rows, drawnSpan, fixed), [rows, drawnSpan, fixed])
+  /** k of drawn point i (the span is oldest first). */
+  const kOf = (i: number) => drawnOldest - i
+  // the header: the whole periods mostly on screen
+  const shownSpan = useMemo(() => revenueSpan(unit, Math.max(0, Math.round(pos)), count), [unit, pos, count])
+  const shown = useMemo(() => revenueChartData(rows, shownSpan, fixed), [rows, shownSpan, fixed])
+
+  // ── y scale from what is on screen
   let max = 0
   let min = 0
-  for (const p of data.points) for (const s of data.series) {
-    const v = Number(p[s.key]) || 0
-    if (v > max) max = v
-    if (v < min) min = v
-  }
+  drawn.points.forEach((p, i) => {
+    const k = kOf(i)
+    if (k < pos - 1 || k > pos + count) return
+    for (const s of drawn.series) {
+      const v = Number(p[s.key]) || 0
+      if (v > max) max = v
+      if (v < min) min = v
+    }
+  })
   if (max === min) max = min + 100
-  const n = data.points.length
-  const xAt = (i: number) => PAD.left + (n <= 1 ? innerW / 2 : (i / (n - 1)) * innerW)
   const yAt = (v: number) => PAD.top + ((max - v) / (max - min)) * innerH
   const ticks = [0, 1, 2, 3].map((i) => max - ((max - min) * i) / 3)
-  const labelStep = Math.max(1, Math.ceil(n / Math.max(2, Math.floor(innerW / 46))))
-  const hasRevenue = data.series.length > 0
+  const labelEvery = Math.max(1, Math.ceil(46 / step))
+  const hasRevenue = drawn.series.length > 0
+
+  // ── dragging, flick and wheel
+  const posRef = useRef(0)
+  const drag = useRef<{ x: number; lastX: number; lastT: number; v: number; moved: boolean } | null>(null)
+  const anim = useRef<number | null>(null)
+  const wheelRest = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const stopSlide = () => {
+    if (anim.current !== null) cancelAnimationFrame(anim.current)
+    anim.current = null
+  }
+  const moveTo = (p: number) => {
+    const next = Math.max(0, p)
+    posRef.current = next
+    setPos(next)
+    return next
+  }
+  const settle = () => setRest(posRef.current)
+  useEffect(
+    () => () => {
+      if (anim.current !== null) cancelAnimationFrame(anim.current)
+      if (wheelRest.current) clearTimeout(wheelRest.current)
+    },
+    []
+  )
 
   /** The point nearest to where the pointer is: the closest period, then the closest line there. */
-  const pointAt = (clientX: number, clientY: number): { i: number; key: string } | null => {
+  const [tip, setTip] = useState<{ k: number; key: string } | null>(null)
+  const pointAt = (clientX: number, clientY: number): { k: number; key: string } | null => {
     const el = boxRef.current
-    if (!el || !hasRevenue || n === 0) return null
+    if (!el || !hasRevenue) return null
     const r = el.getBoundingClientRect()
-    const x = clientX - r.left
-    const y = clientY - r.top
-    const i = n <= 1 ? 0 : Math.min(n - 1, Math.max(0, Math.round(((x - PAD.left) / innerW) * (n - 1))))
-    let best = data.series[0].key
+    const k = Math.max(0, Math.round(pos + (PAD.left + innerW - step / 2 - (clientX - r.left)) / step))
+    const p = drawn.points[drawnOldest - k]
+    if (!p) return null
+    let best = drawn.series[0].key
     let gap = Infinity
-    for (const s of data.series) {
-      const d = Math.abs(yAt(Number(data.points[i][s.key]) || 0) - y)
+    for (const s of drawn.series) {
+      const d = Math.abs(yAt(Number(p[s.key]) || 0) - (clientY - r.top))
       if (d < gap) {
         gap = d
         best = s.key
       }
     }
-    return { i, key: best }
+    return { k, key: best }
   }
-  const tipSeries = tip ? data.series.find((s) => s.key === tip.key) : undefined
-  const tipPoint = tip && tipSeries ? data.points[tip.i] : undefined
-  const tipTotal = tipPoint ? data.series.reduce((sum, s) => sum + (Number(tipPoint[s.key]) || 0), 0) : 0
+  const tipSeries = tip ? drawn.series.find((s) => s.key === tip.key) : undefined
+  const tipPoint = tip && tipSeries ? drawn.points[drawnOldest - tip.k] : undefined
+  const tipTotal = tipPoint ? drawn.series.reduce((sum, s) => sum + (Number(tipPoint[s.key]) || 0), 0) : 0
+
+  const pickUnit = (u: RevenueUnit) => {
+    stopSlide()
+    setUnit(u)
+    moveTo(0)
+    setRest(0)
+    setTip(null)
+  }
 
   return (
     <section aria-label="กราฟรายได้" className="h-full min-h-0 p-2 flex flex-col gap-1">
       <div className="flex flex-wrap items-center gap-2">
         <div className="min-w-0 flex items-baseline gap-2 mr-auto">
           <h2 className="text-xs font-bold text-slate-800 dark:text-slate-200">รายได้</h2>
-          <span className="text-sm font-black text-emerald-700 dark:text-emerald-400 tabular-nums">฿{formatBaht(data.total)}</span>
-          <span className="text-[11px] font-semibold text-slate-600 dark:text-slate-400 truncate">{win.rangeLabel}</span>
+          <span className="text-sm font-black text-emerald-700 dark:text-emerald-400 tabular-nums">฿{formatBaht(shown.total)}</span>
+          <span className="text-[11px] font-semibold text-slate-600 dark:text-slate-400 truncate">{shownSpan.rangeLabel}</span>
         </div>
         <div role="tablist" aria-label="ดูรายได้ราย" className={TAB_CONTAINER_CLASSES}>
           {REVENUE_UNITS.map((u) => (
@@ -143,35 +217,18 @@ export function BillRevenueChart() {
               type="button"
               role="tab"
               aria-selected={unit === u.id}
-              onClick={() => {
-                setUnit(u.id)
-                setOffset(0)
-              }}
+              onClick={() => pickUnit(u.id)}
               className={`${TAB_BUTTON_BASE_CLASSES} ${unit === u.id ? TAB_BUTTON_ACTIVE_CLASSES : TAB_BUTTON_INACTIVE_CLASSES}`}
             >
               {u.label}
             </button>
           ))}
         </div>
-        <div className={TAB_CONTAINER_CLASSES}>
-          <button type="button" aria-label="ช่วงก่อนหน้า" onClick={older} className={`${TAB_BUTTON_BASE_CLASSES} ${TAB_BUTTON_INACTIVE_CLASSES} px-2`}>
-            <ChevronLeft className="w-4 h-4" />
-          </button>
-          <button
-            type="button"
-            aria-label="ช่วงถัดไป"
-            onClick={newer}
-            disabled={offset === 0}
-            className={`${TAB_BUTTON_BASE_CLASSES} ${TAB_BUTTON_INACTIVE_CLASSES} px-2 disabled:opacity-40 disabled:cursor-not-allowed`}
-          >
-            <ChevronRight className="w-4 h-4" />
-          </button>
-        </div>
       </div>
 
       {hasRevenue && (
         <ul aria-label="สินค้า" className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[11px] font-semibold text-slate-700 dark:text-slate-300">
-          {data.series.map((s) => (
+          {shown.series.map((s) => (
             <li key={s.key} className="flex items-center gap-1.5 min-w-0">
               <span className="w-3 h-0.5 rounded-full shrink-0" style={{ backgroundColor: s.color }} />
               <span className="truncate max-w-[12rem]">{s.name}</span>
@@ -183,30 +240,81 @@ export function BillRevenueChart() {
 
       <div
         ref={boxRef}
-        className={`relative w-full flex-1 min-h-[80px] select-none touch-pan-y ${loading ? 'opacity-60' : ''}`}
+        className={`relative w-full flex-1 min-h-[80px] select-none touch-pan-y cursor-grab active:cursor-grabbing ${loading ? 'opacity-70' : ''}`}
         onPointerDown={(e) => {
-          swipeFrom.current = e.clientX
+          stopSlide()
+          e.currentTarget.setPointerCapture?.(e.pointerId)
+          drag.current = { x: e.clientX, lastX: e.clientX, lastT: e.timeStamp, v: 0, moved: false }
         }}
         onPointerMove={(e) => {
-          if (e.pointerType === 'mouse' && swipeFrom.current === null) setTip(pointAt(e.clientX, e.clientY))
-        }}
-        onPointerLeave={(e) => {
-          if (e.pointerType === 'mouse') setTip(null)
+          const d = drag.current
+          if (!d) {
+            if (e.pointerType === 'mouse') setTip(pointAt(e.clientX, e.clientY))
+            return
+          }
+          if (!d.moved && Math.abs(e.clientX - d.x) < TAP_PX) return
+          if (!d.moved) setTip(null)
+          d.moved = true
+          const dt = Math.max(1, e.timeStamp - d.lastT)
+          // drag right = further back in time (pos grows), as on a timeline
+          moveTo(posRef.current + (e.clientX - d.lastX) / step)
+          d.v = 0.8 * ((e.clientX - d.lastX) / dt) + 0.2 * d.v
+          d.lastX = e.clientX
+          d.lastT = e.timeStamp
         }}
         onPointerUp={(e) => {
-          if (swipeFrom.current === null) return
-          const dx = e.clientX - swipeFrom.current
-          swipeFrom.current = null
-          // swipe right = further back in time, as on a timeline; a tap shows the nearest point's amount
-          if (dx > SWIPE_PX) older()
-          else if (dx < -SWIPE_PX) newer()
-          else if (Math.abs(dx) < TAP_PX) setTip(pointAt(e.clientX, e.clientY))
+          const d = drag.current
+          drag.current = null
+          if (!d) return
+          if (!d.moved) {
+            setTip(pointAt(e.clientX, e.clientY))
+            return
+          }
+          // a flick keeps sliding and slows down; a slow release stops where it is
+          let v = e.timeStamp - d.lastT > 80 ? 0 : d.v
+          if (Math.abs(v) < STOP_SPEED) {
+            settle()
+            return
+          }
+          let last = performance.now()
+          const frame = (now: number) => {
+            const dt = Math.min(64, now - last)
+            last = now
+            const next = moveTo(posRef.current + (v * dt) / step)
+            v *= Math.pow(FRICTION, dt / 16)
+            if (Math.abs(v) < STOP_SPEED || next === 0) {
+              anim.current = null
+              settle()
+              return
+            }
+            anim.current = requestAnimationFrame(frame)
+          }
+          anim.current = requestAnimationFrame(frame)
         }}
         onPointerCancel={() => {
-          swipeFrom.current = null
+          drag.current = null
+          settle()
+        }}
+        onPointerLeave={(e) => {
+          if (e.pointerType === 'mouse' && !drag.current) setTip(null)
+        }}
+        onWheel={(e) => {
+          // trackpad sideways (or Shift + wheel) slides the strip
+          const dx = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.shiftKey ? e.deltaY : 0
+          if (!dx) return
+          stopSlide()
+          setTip(null)
+          moveTo(posRef.current - dx / step)
+          if (wheelRest.current) clearTimeout(wheelRest.current)
+          wheelRest.current = setTimeout(settle, 200)
         }}
       >
-        <svg width={width} height={height} role="img" aria-label={`รายได้ ${win.rangeLabel}`} className="block absolute inset-0">
+        <svg width={width} height={height} role="img" aria-label={`รายได้ ${shownSpan.rangeLabel}`} className="block absolute inset-0">
+          <defs>
+            <clipPath id={clipId}>
+              <rect x={PAD.left} y={0} width={innerW} height={height} />
+            </clipPath>
+          </defs>
           {ticks.map((t, i) => (
             <g key={i}>
               <line x1={PAD.left} x2={width - PAD.right} y1={yAt(t)} y2={yAt(t)} strokeDasharray="3 3" className="stroke-slate-300 dark:stroke-slate-700" />
@@ -215,45 +323,47 @@ export function BillRevenueChart() {
               </text>
             </g>
           ))}
-          {min < 0 && <line x1={PAD.left} x2={width - PAD.right} y1={yAt(0)} y2={yAt(0)} className="stroke-slate-500" />}
-          {data.points.map((p, i) =>
-            i % labelStep === 0 || i === n - 1 ? (
-              <text key={String(p.key)} x={xAt(i)} y={height - 5} textAnchor="middle" className="fill-slate-600 dark:fill-slate-400 text-[10px]">
-                {String(p.label)}
-              </text>
-            ) : null
-          )}
-          {tipPoint && tip && <line x1={xAt(tip.i)} x2={xAt(tip.i)} y1={PAD.top} y2={height - PAD.bottom} className="stroke-slate-400 dark:stroke-slate-500" strokeDasharray="3 3" />}
-          {data.series.map((s) => (
-            <g key={s.key}>
-              <polyline
-                fill="none"
-                stroke={s.color}
-                strokeWidth={2}
-                strokeLinejoin="round"
-                strokeLinecap="round"
-                points={data.points.map((p, i) => `${xAt(i)},${yAt(Number(p[s.key]) || 0)}`).join(' ')}
-              />
-              {data.points.map((p, i) => (
-                <circle
-                  key={i}
-                  cx={xAt(i)}
-                  cy={yAt(Number(p[s.key]) || 0)}
-                  r={tip && tip.i === i && tip.key === s.key ? 5 : n <= 15 ? 3 : 2}
-                  fill={s.color}
-                  className="stroke-white dark:stroke-slate-800"
-                  strokeWidth={1.5}
+          <g clipPath={`url(#${clipId})`}>
+            {min < 0 && <line x1={PAD.left} x2={width - PAD.right} y1={yAt(0)} y2={yAt(0)} className="stroke-slate-500" />}
+            {drawn.points.map((p, i) =>
+              kOf(i) % labelEvery === 0 ? (
+                <text key={String(p.key)} x={xOf(kOf(i))} y={height - 5} textAnchor="middle" className="fill-slate-600 dark:fill-slate-400 text-[10px]">
+                  {String(p.label)}
+                </text>
+              ) : null
+            )}
+            {tipPoint && tip && <line x1={xOf(tip.k)} x2={xOf(tip.k)} y1={PAD.top} y2={height - PAD.bottom} className="stroke-slate-400 dark:stroke-slate-500" strokeDasharray="3 3" />}
+            {drawn.series.map((s) => (
+              <g key={s.key}>
+                <polyline
+                  fill="none"
+                  stroke={s.color}
+                  strokeWidth={2}
+                  strokeLinejoin="round"
+                  strokeLinecap="round"
+                  points={drawn.points.map((p, i) => `${xOf(kOf(i))},${yAt(Number(p[s.key]) || 0)}`).join(' ')}
                 />
-              ))}
-            </g>
-          ))}
+                {drawn.points.map((p, i) => (
+                  <circle
+                    key={i}
+                    cx={xOf(kOf(i))}
+                    cy={yAt(Number(p[s.key]) || 0)}
+                    r={tip && tip.k === kOf(i) && tip.key === s.key ? 5 : count <= 15 ? 3 : 2}
+                    fill={s.color}
+                    className="stroke-white dark:stroke-slate-800"
+                    strokeWidth={1.5}
+                  />
+                ))}
+              </g>
+            ))}
+          </g>
         </svg>
         {tip && tipSeries && tipPoint && (
           <div
             role="status"
             className="absolute z-10 pointer-events-none px-2 py-1 rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 shadow-md text-[11px] leading-tight whitespace-nowrap"
             style={{
-              left: Math.min(Math.max(xAt(tip.i), 70), width - 70),
+              left: Math.min(Math.max(xOf(tip.k), 70), width - 70),
               top: Math.max(0, yAt(Number(tipPoint[tipSeries.key]) || 0) - 8),
               transform: 'translate(-50%, -100%)',
             }}
@@ -264,20 +374,26 @@ export function BillRevenueChart() {
               {tipSeries.name}
               <b className="tabular-nums">฿{formatBaht(Number(tipPoint[tipSeries.key]) || 0)}</b>
             </div>
-            {data.series.length > 1 && (
+            {drawn.series.length > 1 && (
               <div className="text-slate-600 dark:text-slate-400">
                 รวม <b className="tabular-nums text-emerald-700 dark:text-emerald-400">฿{formatBaht(Math.round(tipTotal * 100) / 100)}</b>
               </div>
             )}
           </div>
         )}
-        {!hasRevenue && !loading && !error && rows !== null && (
+        {!hasRevenue && !loading && !failed && (
           <p className="absolute inset-0 flex items-center justify-center text-xs font-semibold text-slate-600 dark:text-slate-400 pointer-events-none">ไม่มีรายได้ในช่วงนี้</p>
         )}
-        {error && (
+        {failed && (
           <div role="alert" className="absolute inset-0 flex items-center justify-center gap-2 bg-white/80 dark:bg-slate-800/80">
-            <span className="text-xs font-semibold text-red-700 dark:text-red-400">{error}</span>
-            <button type="button" onClick={() => setReload((r) => r + 1)} className={`${ACTION_BUTTON_BASE_CLASSES} ${BUTTON_FUNCTION_COLOURS.open}`}>
+            <span className="text-xs font-semibold text-red-700 dark:text-red-400">{failed}</span>
+            <button
+              type="button"
+              onPointerDown={(e) => e.stopPropagation()}
+              onPointerUp={(e) => e.stopPropagation()}
+              onClick={() => setFailed(null)}
+              className={`${ACTION_BUTTON_BASE_CLASSES} ${BUTTON_FUNCTION_COLOURS.open}`}
+            >
               ลองใหม่
             </button>
           </div>
