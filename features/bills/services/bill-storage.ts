@@ -241,11 +241,6 @@ export async function fetchBillsForProduct(productId: string): Promise<FullBill[
   return bills
 }
 
-/** Number of closed bills (all time), for the summary card. */
-export function countClosedBills(): Promise<number> {
-  return countBillsWithStatus(['CLOSED'])
-}
-
 /** Number of cancelled + void bills (all time), for the dashboard status bar. */
 export function countCancelledBills(): Promise<number> {
   return countBillsWithStatus(['CANCELLED', 'VOID'])

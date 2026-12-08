@@ -13,7 +13,7 @@ import { BillRevisionView } from '@/features/bills/components/BillRevisionView'
 import { BillReceiptView } from '@/features/bills/components/BillReceiptView'
 import dynamic from 'next/dynamic'
 import { useToast } from '@/components/common/Toast'
-import { FullBill, loadBills as fetchBills, fetchBillsFromSupabase, fetchClosedBills, countClosedBills } from '@/features/bills/services/bill-storage'
+import { FullBill, loadBills as fetchBills, fetchBillsFromSupabase, fetchClosedBills } from '@/features/bills/services/bill-storage'
 import { cancelOrVoidBill, quickCloseBill } from '@/features/bills/services/bill-service'
 import { formatBaht } from '@/features/bills/utils/bill-workspace'
 import { useDataActions } from '@/components/common/useDataActions'
@@ -23,7 +23,6 @@ import {
   getBillPaymentPresentation,
   getRentalStatusPresentation,
   isCancelledOrVoidBill,
-  isOwingBill,
 } from '@/features/bills/utils/bill-list-presentation'
 import { isPinCancelled } from '@/lib/db/pin-confirm'
 import { dbErrorMessage } from '@/lib/db/rpc'
@@ -31,13 +30,10 @@ import {
   Search,
   RefreshCw,
   Printer,
-  Clock,
   CheckCircle2,
-  ShieldAlert,
   XCircle,
   MessageSquare,
   History,
-  AlertCircle,
   Phone,
   Receipt,
   Edit3,
@@ -55,7 +51,7 @@ import {
   TABLE_TOOLBAR_CLASSES, TABLE_LINE_COLOUR_CLASSES, ROW_ICON_BUTTON_CLASSES, BUTTON_FUNCTION_COLOURS } from '@/components/common/ActionButton'
 import { DataTableFrame, DATA_TABLE_CLASSES, DATA_TABLE_THEAD_CLASSES, DATA_TABLE_TH_CLASSES } from '@/components/common/DataTableFrame'
 import { useAutoFitPageSize } from '@/lib/hooks/useAutoFitPageSize'
-import { CountUp } from '@/components/common/CountUp'
+import { useAuth } from '@/features/auth/contexts/AuthContext'
 
 // The bill windows load the first time one is opened, not with the page
 const BillPreviewOverlay = dynamic(() => import('@/features/bills/components/BillPreviewOverlay').then((m) => m.BillPreviewOverlay), { ssr: false })
@@ -64,6 +60,7 @@ const LineNotifyModal = dynamic(() => import('@/features/bills/components/LineNo
 const DepositModal = dynamic(() => import('@/features/bills/components/DepositRefundModal').then((m) => m.DepositModal), { ssr: false })
 const DeliveryModal = dynamic(() => import('@/features/bills/components/DeliveryModal').then((m) => m.DeliveryModal), { ssr: false })
 const PaymentRefundModal = dynamic(() => import('@/features/bills/components/PaymentRefundModal').then((m) => m.PaymentRefundModal), { ssr: false })
+const BillRevenueChart = dynamic(() => import('@/features/bills/components/BillRevenueChart').then((m) => m.BillRevenueChart), { ssr: false })
 const PostSavePrintModal = dynamic(() => import('@/components/common/PostSavePrintModal').then((m) => m.PostSavePrintModal), { ssr: false })
 const AppointmentDispatchModal = dynamic(
   () => import('@/features/appointments/components/AppointmentDispatchModal').then((m) => m.AppointmentDispatchModal),
@@ -83,6 +80,7 @@ export default function BillsPage() {
   const { showToast } = useToast()
   const confirmDialog = useConfirm()
   const { settings: systemSettings } = useSystemSettings()
+  const isOwner = useAuth().user?.role === 'OWNER'
   const [bills, setBills] = useState<FullBill[]>([])
   const [isLoading, setIsLoading] = useState(false)
   const [billLoadError, setBillLoadError] = useState<string | null>(null)
@@ -101,7 +99,6 @@ export default function BillsPage() {
   const [closedTo, setClosedTo] = useState<Date | null>(() => new Date())
   const [closedBills, setClosedBills] = useState<FullBill[]>([])
   const [closedLoading, setClosedLoading] = useState(false)
-  const [closedCount, setClosedCount] = useState<number | null>(null)
 
   // Modals State
   const [selectedBillForLog, setSelectedBillForLog] = useState<FullBill | null>(null)
@@ -181,7 +178,6 @@ export default function BillsPage() {
       const data = await fetchBillsFromSupabase(force)
       setBills(data)
       setBillLoadError(null)
-      void countClosedBills().then(setClosedCount).catch(() => undefined)
     } catch (error) {
       setBills(fetchBills())
       setBillLoadError(dbErrorMessage(error instanceof Error ? error.message : String(error)))
@@ -232,7 +228,6 @@ export default function BillsPage() {
   }, [bills])
 
   const getOverdueDays = (bill: FullBill) => getBillOverdueDays(bill)
-  const isOverdueBill = (bill: FullBill) => getOverdueDays(bill) > 0
 
   // Filtered List
   const filteredBills = (showClosedBills ? closedBills : bills).filter((b) => {
@@ -273,13 +268,6 @@ export default function BillsPage() {
   }, [searchTerm, statusFilter, showClosedBills, closedBills, setBillsCurrentPage])
 
   const paginatedBills = filteredBills.slice(0, billsEndIndex)
-
-  // Metrics
-  const rentingCount = bills.filter((b) => ['RENTING', 'PARTIAL_RETURNED'].includes(b.rentalStatus)).length
-  const overdueCount = bills.filter((b) => isOverdueBill(b)).length
-  const unpaidCount = bills.filter((b) => isOwingBill(b) && b.paymentStatus !== 'PAID').length
-  // All closed bills ever (a server count); until it arrives, the closed bills read so far
-  const closedCountShown = closedCount ?? closedBills.filter((b) => b.rentalStatus === 'CLOSED').length
 
   // Double-click a bill row: real-size A4 preview of the bill (same template as print).
   const [previewBill, setPreviewBill] = useState<FullBill | null>(null)
@@ -335,7 +323,6 @@ export default function BillsPage() {
         showToast('บันทึกแล้ว แต่บิลยังปิดไม่ได้', 'บิลยังมีรายการค้าง เช่น ค่าเสียหายที่ยังไม่ยืนยัน กรุณาเปิด จัดการบิล เพื่อตรวจสอบ', 'ERROR')
         return
       }
-      setClosedCount((c) => (c === null ? c : c + 1))
       setSelectedRowBill(null)
       showToast(
         'ปิดบิลด่วนสำเร็จ',
@@ -424,48 +411,8 @@ export default function BillsPage() {
       ) : (
         <>
           <div className="flex-1 min-h-0 bg-white dark:bg-slate-800 rounded-2xl border border-slate-200 dark:border-slate-700 shadow-sm flex flex-col overflow-hidden">
-            {/* Summary cards inside the white work area, evenly spread, shared 8px spacing (owner 2026-11-11) */}
-            <div className="card-lift-row grid grid-cols-2 md:grid-cols-4 gap-2 p-2 pb-0 shrink-0">
-              <div className="min-w-0 bg-blue-50/60 dark:bg-blue-950/40 p-2 sm:p-2.5 rounded-xl border border-blue-200 dark:border-blue-800 flex items-center justify-between">
-                <div>
-                  <span className="text-[10px] sm:text-[11px] text-blue-700 dark:text-blue-300 font-semibold">กำลังเช่าอยู่</span>
-                  <h3 className="text-base sm:text-lg font-black text-blue-600 dark:text-blue-400 mt-0.5"><CountUp value={rentingCount} /> บิล</h3>
-                </div>
-                <div className="p-1.5 bg-blue-100 dark:bg-blue-900/50 rounded-lg text-blue-600 dark:text-blue-300">
-                  <Clock className="w-3.5 h-3.5" />
-                </div>
-              </div>
-
-              <div className="min-w-0 bg-red-50/60 dark:bg-red-950/40 p-2 sm:p-2.5 rounded-xl border border-red-200 dark:border-red-800 flex items-center justify-between">
-                <div>
-                  <span className="text-[10px] sm:text-[11px] text-red-700 dark:text-red-300 font-semibold">เกินกำหนดคืน</span>
-                  <h3 className="text-base sm:text-lg font-black text-red-700 dark:text-red-400 mt-0.5"><CountUp value={overdueCount} /> บิล</h3>
-                </div>
-                <div className="p-1.5 bg-red-100 dark:bg-red-900/50 rounded-lg text-red-700 dark:text-red-300">
-                  <ShieldAlert className="w-3.5 h-3.5" />
-                </div>
-              </div>
-
-              <div className="min-w-0 bg-amber-50/60 dark:bg-amber-950/40 p-2 sm:p-2.5 rounded-xl border border-amber-200 dark:border-amber-800 flex items-center justify-between">
-                <div>
-                  <span className="text-[10px] sm:text-[11px] text-amber-700 dark:text-amber-300 font-semibold">ค้างชำระ</span>
-                  <h3 className="text-base sm:text-lg font-black text-amber-700 dark:text-amber-400 mt-0.5"><CountUp value={unpaidCount} /> บิล</h3>
-                </div>
-                <div className="p-1.5 bg-amber-100 dark:bg-amber-900/50 rounded-lg text-amber-700 dark:text-amber-300">
-                  <AlertCircle className="w-3.5 h-3.5" />
-                </div>
-              </div>
-
-              <div className="min-w-0 bg-emerald-50/60 dark:bg-emerald-950/40 p-2 sm:p-2.5 rounded-xl border border-emerald-200 dark:border-emerald-800 flex items-center justify-between">
-                <div>
-                  <span className="text-[10px] sm:text-[11px] text-emerald-700 dark:text-emerald-300 font-semibold">ปิดบิลแล้ว</span>
-                  <h3 className="text-base sm:text-lg font-black text-emerald-700 dark:text-emerald-400 mt-0.5"><CountUp value={closedCountShown} /> บิล</h3>
-                </div>
-                <div className="p-1.5 bg-emerald-100 dark:bg-emerald-900/50 rounded-lg text-emerald-700 dark:text-emerald-300">
-                  <CheckCircle2 className="w-3.5 h-3.5" />
-                </div>
-              </div>
-            </div>
+            {/* รายได้ (owner 2026-12-08): a line chart per product in place of the four count cards; the owner only */}
+            {isOwner && <BillRevenueChart />}
             {/* Filter Toolbar */}
           <div className={`${TABLE_TOOLBAR_CLASSES} flex flex-col`}>
             {/* Row 1: Search & Filter Dropdowns */}
