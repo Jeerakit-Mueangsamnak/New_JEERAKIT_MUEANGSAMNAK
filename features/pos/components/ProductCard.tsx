@@ -11,7 +11,7 @@ interface ProductCardProps {
   onClick: (product: Product) => void
   /** Quotation mode: an out-of-stock product can still be quoted (shown dimmed, not locked). */
   allowOutOfStock?: boolean
-  /** POS card reorder (owner 2026-12-12): หมวด of the card; with onReorderPress, hold 5 s then drag. */
+  /** POS card reorder (owner 2026-12-12): หมวด of the card; with onReorderPress, hold 3 s then drag. */
   reorderCategory?: string
   onReorderPress?: (e: React.PointerEvent<HTMLDivElement>) => void
   /** moving = this card is being moved; locked = another หมวด is being arranged. */

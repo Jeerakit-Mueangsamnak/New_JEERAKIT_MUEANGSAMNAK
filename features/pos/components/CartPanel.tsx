@@ -33,6 +33,10 @@ import { useSystemSettings } from '@/lib/contexts/SystemSettingsContext'
 import { loadDocumentNames, getSharedTemplates } from '@/features/documents/services/template-library-storage'
 import { billFormDocumentNames } from '@/features/documents/utils/transaction-print'
 import { isNoChargeRental } from '@/features/pos/services/accessory-rules'
+import { useCardReorder } from '@/features/pos/hooks/useCardReorder'
+
+/** Group name of the cart lines for the hold-and-drag move (never a product หมวด). */
+const CART_GROUP = '\u0000cart'
 
 export type { CartItem }
 
@@ -178,6 +182,26 @@ export function CartPanel({
   const removeItem = (id: string) => {
     setItems((prev) => prev.filter((item) => item.id !== id))
   }
+
+  // Cart line order (owner 2026-12-12): hold a line 3 s, then drag it up or down; the bill keeps this order.
+  const cartListRef = useRef<HTMLDivElement>(null)
+  const cartReorder = useCardReorder({
+    idsOf: () => items.map((item) => item.id),
+    onDrop: (d) =>
+      d.ids.join('\u0000') !== d.startIds.join('\u0000') &&
+      setItems((prev) => {
+        const byId = new Map(prev.map((item) => [item.id, item]))
+        const moved = d.ids.map((id) => byId.get(id)).filter((item): item is CartItem => !!item)
+        // Lines added or removed while moving: keep them, after the moved ones.
+        return [...moved, ...prev.filter((item) => !d.ids.includes(item.id))]
+      }),
+    scrollRef: cartListRef,
+  })
+  const shownItems = cartReorder.drag
+    ? cartReorder.drag.ids
+        .map((id) => items.find((item) => item.id === id))
+        .filter((item): item is CartItem => !!item)
+    : items
   const clearCart = () => {
     setItems([])
     setCustomer(null)
@@ -422,21 +446,29 @@ export function CartPanel({
       </div>
 
       {/* Cart Items List */}
-      <div className="flex-1 min-h-0 overflow-y-auto p-2 space-y-2">
+      <div ref={cartListRef} className="flex-1 min-h-0 overflow-y-auto p-2 space-y-2">
         {items.length === 0 ? (
           <div className="flex flex-col items-center justify-center h-full py-12 text-center text-slate-600 dark:text-slate-400">
             <ShoppingBag className="w-12 h-12 stroke-1 mb-2 text-slate-300" />
             <p className="text-sm font-semibold text-slate-600 dark:text-slate-400">ตะกร้ายังว่างอยู่</p>
           </div>
         ) : (
-          items.map((item) => {
+          shownItems.map((item) => {
             // "ไม่คิดเงิน" rental (owner 2026-11-09): the line shows only its จำนวน and หน่วย; the amount,
             // price and period are "-" (the price is a per-unit figure, so "-" everywhere money would be).
             const noCharge = item.rentalType !== 'SALE' && isNoChargeRental(item.product)
+            const moving = cartReorder.drag?.id === item.id
             return (
               <div
                 key={item.id}
-                className="px-2.5 py-1.5 rounded-xl border border-slate-100 dark:border-slate-700/80 bg-slate-50/50 dark:bg-slate-900/30 flex items-start justify-between gap-2 group"
+                data-reorder-id={item.id}
+                data-reorder-category={CART_GROUP}
+                onPointerDown={(e) => cartReorder.startPress(e, item.id, CART_GROUP)}
+                // A long press must not open the browser menu or select the text.
+                onContextMenu={(e) => e.preventDefault()}
+                className={`px-2.5 py-1.5 rounded-xl border border-slate-100 dark:border-slate-700/80 bg-slate-50/50 dark:bg-slate-900/30 flex items-start justify-between gap-2 group select-none [-webkit-touch-callout:none] transition-transform ${
+                  moving ? 'relative z-10 scale-[1.02] ring-2 ring-blue-500 shadow-xl cursor-grabbing' : ''
+                }`}
               >
                 <div className="flex-1 space-y-1">
                   <div className="flex items-center justify-between">
@@ -475,7 +507,9 @@ export function CartPanel({
                 <div className="flex flex-col items-center gap-1 shrink-0">
                   <button
                     type="button"
-                    onClick={() => removeItem(item.id)}
+                    onClick={() => {
+                      if (!cartReorder.consumeClick()) removeItem(item.id)
+                    }}
                     className="flex h-4 w-4 items-center justify-center text-slate-600 dark:text-slate-400 hover:text-red-500 transition-colors"
                     title="ลบรายการ"
                     aria-label="ลบรายการ"
@@ -485,7 +519,9 @@ export function CartPanel({
                   {onEditItem && (
                     <button
                       type="button"
-                      onClick={() => onEditItem(item)}
+                      onClick={() => {
+                        if (!cartReorder.consumeClick()) onEditItem(item)
+                      }}
                       className="flex h-4 w-4 items-center justify-center text-slate-600 dark:text-slate-400 hover:text-blue-600 transition-colors"
                       title="แก้ไขจำนวน"
                       aria-label="แก้ไขจำนวน"

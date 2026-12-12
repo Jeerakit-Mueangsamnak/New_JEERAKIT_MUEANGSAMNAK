@@ -3,8 +3,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type React from 'react'
 
-/** Hold a product card this long (owner 2026-12-12: 5 วินาที) before it can be moved. */
-export const REORDER_HOLD_MS = 5000
+/** Hold a product card this long (owner 2026-12-12: 3 วินาที) before it can be moved. */
+export const REORDER_HOLD_MS = 3000
 /** A finger or mouse that drifts further than this while holding is scrolling, not holding. */
 const HOLD_TOLERANCE_PX = 10
 /** Near the top / bottom edge of the grid while moving, the grid scrolls by itself. */
@@ -28,7 +28,7 @@ interface Options {
 }
 
 /**
- * Hold a card 5 s, then drag it among the cards of its own หมวด (mouse, pen or finger).
+ * Hold a card 3 s, then drag it among the cards of its own group (หมวด, or the cart lines) — mouse, pen or finger.
  * Cards carry data-reorder-id / data-reorder-category; the card under the pointer decides the new place.
  */
 export function useCardReorder({ idsOf, onDrop, scrollRef }: Options) {

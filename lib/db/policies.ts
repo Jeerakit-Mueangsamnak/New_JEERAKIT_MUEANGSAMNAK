@@ -41,7 +41,7 @@ export interface CategoryDefault {
   unitId?: string
   /** รายการ of this category, in the order they were added (ตั้งค่าเสริม › ตารางเพิ่มรายการ). */
   items?: CategoryListItem[]
-  /** POS card order of this category (product ids, owner 2026-12-12): hold a card 5 s and drag it. */
+  /** POS card order of this category (product ids, owner 2026-12-12): hold a card 3 s and drag it. */
   productOrder?: string[]
 }
 

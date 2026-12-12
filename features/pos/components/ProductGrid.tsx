@@ -153,7 +153,7 @@ export function ProductGrid({
     return result
   }, [posMode, dropdowns, filteredProducts])
 
-  // Card order per หมวด (owner 2026-12-12): hold a card 5 s, drag it among the cards of its own หมวด.
+  // Card order per หมวด (owner 2026-12-12): hold a card 3 s, drag it among the cards of its own หมวด.
   // Saved with the หมวด (shared by every device); a move just made shows at once, before the save returns.
   const [localOrders, setLocalOrders] = useState<Record<string, string[]>>({})
   const orderOf = useCallback(
@@ -221,7 +221,7 @@ export function ProductGrid({
     return list
   }, [active, dropdowns, groups, accessoryGroups, orderOf, drag])
 
-  // Card ids of each หมวด as on screen: what a 5 s hold picks up and moves among.
+  // Card ids of each หมวด as on screen: what a 3 s hold picks up and moves among.
   const idsByCategory: Record<string, string[]> = {}
   for (const c of cells) if (c.type === 'product' && c.category) (idsByCategory[c.category] ??= []).push(c.product.id)
   categoryIdsRef.current = idsByCategory
