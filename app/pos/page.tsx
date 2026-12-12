@@ -566,7 +566,12 @@ function POSContent() {
             mobileTab === 'PRODUCTS' ? 'block' : 'hidden md:block'
           }`}
         >
-          <ProductGrid products={productsList} onSelectProduct={handleSelectProduct} allowOutOfStock={isQuotationMode} />
+          <ProductGrid
+            products={productsList}
+            onSelectProduct={handleSelectProduct}
+            allowOutOfStock={isQuotationMode}
+            onReorderError={(message) => showToast('ย้ายการ์ดสินค้าไม่สำเร็จ', message, 'ERROR')}
+          />
         </div>
 
         {/* Right Column - Cart Panel */}

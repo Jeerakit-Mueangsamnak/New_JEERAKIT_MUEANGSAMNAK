@@ -53,6 +53,36 @@ export function findCategoryListItem(categoryId: string | undefined | null, item
   return getCategoryListItems(categoryId).find((i) => i.name.trim() === name)
 }
 
+/** Saved POS card order of one category (product ids); empty = default order (by รายการ). */
+export function getCategoryProductOrder(categoryId: string | undefined | null): string[] {
+  if (!categoryId) return []
+  const order = getCategoryDefaults()[categoryId]?.productOrder
+  return Array.isArray(order) ? order.filter((id): id is string => typeof id === 'string' && id.length > 0) : []
+}
+
+export async function saveCategoryProductOrderAsync(categoryId: string, ids: string[]): Promise<void> {
+  await saveCategoryDefault(categoryId, { productOrder: ids }, 'จัดลำดับการ์ดสินค้าในหน้าขาย')
+}
+
+/** Saved ids first, in saved order; products not saved yet keep their order after them. */
+export function sortByProductOrder<T extends { id: string }>(list: readonly T[], order: readonly string[]): T[] {
+  if (order.length === 0) return [...list]
+  const rank = new Map(order.map((id, i) => [id, i]))
+  return list
+    .map((item, i) => ({ item, r: rank.get(item.id) ?? order.length + i }))
+    .sort((a, b) => a.r - b.r)
+    .map((x) => x.item)
+}
+
+/** The whole category order with the cards on screen put in their new order (hidden cards keep their place). */
+export function mergeProductOrder(fullIds: readonly string[], visibleNewOrder: readonly string[]): string[] {
+  const visible = new Set(visibleNewOrder)
+  let k = 0
+  const merged = fullIds.map((id) => (visible.has(id) ? visibleNewOrder[k++] : id))
+  for (; k < visibleNewOrder.length; k++) if (!merged.includes(visibleNewOrder[k])) merged.push(visibleNewOrder[k])
+  return merged
+}
+
 async function saveItems(categoryId: string, items: CategoryListItem[]): Promise<void> {
   await saveCategoryDefault(categoryId, { items })
 }

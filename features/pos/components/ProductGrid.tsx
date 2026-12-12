@@ -1,13 +1,21 @@
 'use client'
 
-import React, { useState, useMemo } from 'react'
+import React, { useState, useMemo, useRef, useCallback } from 'react'
 import { ProductCard } from './ProductCard'
 import { AccessoryGroupCard } from './AccessoryGroupCard'
 import { accessoryHostCategory, accessoryWindowFor } from '@/features/pos/services/accessory-rules'
+import { useCardReorder, type CardReorderDrag } from '@/features/pos/hooks/useCardReorder'
 import { Product } from '@/lib/types/rental-pos'
 import { getProductType } from '@/features/products/services/product-storage'
 import { CustomSelect } from '@/components/common/CustomSelect'
-import { listItemOptions, sortCategoryNames } from '@/features/products/utils/list-items'
+import {
+  getCategoryProductOrder,
+  listItemOptions,
+  mergeProductOrder,
+  saveCategoryProductOrderAsync,
+  sortByProductOrder,
+  sortCategoryNames,
+} from '@/features/products/utils/list-items'
 import { loadCategories } from '@/lib/category-rules-storage'
 import { PackageX, RefreshCw, ShoppingCart } from 'lucide-react'
 
@@ -18,7 +26,11 @@ interface ProductGridProps {
   onModeChange?: (mode: 'RENT' | 'SALE') => void
   /** Quotation mode: out-of-stock products stay selectable. */
   allowOutOfStock?: boolean
+  /** A card move that could not be saved (it goes back to where it was). */
+  onReorderError?: (message: string) => void
 }
+
+const categoryIdOf = (name: string) => loadCategories().find((c) => c.name.trim() === name.trim())?.id
 
 /** One dropdown per category; its options are ทั้งหมด + the รายการ of that category (owner 2026-11-02). */
 const ALL_ITEMS = 'ALL'
@@ -29,6 +41,7 @@ export function ProductGrid({
   currentMode,
   onModeChange,
   allowOutOfStock = false,
+  onReorderError,
 }: ProductGridProps) {
   const [internalMode, setInternalMode] = useState<'RENT' | 'SALE'>('RENT')
   const posMode = currentMode ?? internalMode
@@ -140,21 +153,78 @@ export function ProductGrid({
     return result
   }, [posMode, dropdowns, filteredProducts])
 
+  // Card order per หมวด (owner 2026-12-12): hold a card 5 s, drag it among the cards of its own หมวด.
+  // Saved with the หมวด (shared by every device); a move just made shows at once, before the save returns.
+  const [localOrders, setLocalOrders] = useState<Record<string, string[]>>({})
+  const orderOf = useCallback(
+    (categoryId: string | undefined) => (categoryId ? localOrders[categoryId] ?? getCategoryProductOrder(categoryId) : []),
+    [localOrders]
+  )
+  const scrollRef = useRef<HTMLDivElement>(null)
+  const categoryIdsRef = useRef<Record<string, string[]>>({})
+
+  const handleDrop = (d: CardReorderDrag) => {
+    if (d.ids.join('\u0000') === d.startIds.join('\u0000')) return
+    const categoryId = categoryIdOf(d.category)
+    if (!categoryId) return
+    // Whole หมวด (both เช่า and ขาย, every รายการ) in its current order; only the cards on screen change places.
+    const all = products.filter((p) => p.category === d.category)
+    const items = listItemOptions(d.category, all)
+    const rank = (p: Product) => {
+      const i = items.indexOf((p.listItem || '').trim())
+      return i === -1 ? items.length : i
+    }
+    const byItem = all.map((p, i) => ({ p, i })).sort((a, b) => rank(a.p) - rank(b.p) || a.i - b.i).map((x) => x.p)
+    const previous = localOrders[categoryId]
+    const next = mergeProductOrder(sortByProductOrder(byItem, orderOf(categoryId)).map((p) => p.id), d.ids)
+    setLocalOrders((o) => ({ ...o, [categoryId]: next }))
+    saveCategoryProductOrderAsync(categoryId, next).catch((err: unknown) => {
+      setLocalOrders((o) => {
+        const rest = { ...o }
+        if (previous) rest[categoryId] = previous
+        else delete rest[categoryId]
+        return rest
+      })
+      onReorderError?.(err instanceof Error && err.message ? err.message : 'บันทึกลำดับการ์ดไม่สำเร็จ')
+    })
+  }
+
+  const { drag, startPress, consumeClick } = useCardReorder({
+    idsOf: (category) => categoryIdsRef.current[category] ?? [],
+    onDrop: handleDrop,
+    scrollRef,
+  })
+
   // The grid, left to right: each หมวด's cards, then the accessory card(s) it hosts; uncategorised last.
   const cells = useMemo(() => {
     const shown = (a: (typeof accessoryGroups)[number]) =>
       !active ||
       active.category === a.host ||
       (active.category === a.category && (active.item === ALL_ITEMS || active.item === a.item))
-    const list: ({ type: 'product'; product: Product } | { type: 'accessory'; group: (typeof accessoryGroups)[number] })[] = []
+    const list: (
+      | { type: 'product'; product: Product; category?: string }
+      | { type: 'accessory'; group: (typeof accessoryGroups)[number] }
+    )[] = []
     const known = new Set(dropdowns.map((d) => d.name))
     for (const d of dropdowns) {
-      for (const g of groups) if (g.category === d.name) for (const product of g.products) list.push({ type: 'product', product })
+      const inCategory = groups.filter((g) => g.category === d.name).flatMap((g) => g.products)
+      let ordered = sortByProductOrder(inCategory, orderOf(categoryIdOf(d.name)))
+      if (drag?.category === d.name) {
+        const byId = new Map(inCategory.map((p) => [p.id, p]))
+        const moving = drag.ids.map((id) => byId.get(id)).filter((p): p is Product => !!p)
+        if (moving.length === inCategory.length) ordered = moving
+      }
+      for (const product of ordered) list.push({ type: 'product', product, category: d.name })
       for (const a of accessoryGroups) if (a.host === d.name && shown(a)) list.push({ type: 'accessory', group: a })
     }
     for (const g of groups) if (!known.has(g.category)) for (const product of g.products) list.push({ type: 'product', product })
     return list
-  }, [active, dropdowns, groups, accessoryGroups])
+  }, [active, dropdowns, groups, accessoryGroups, orderOf, drag])
+
+  // Card ids of each หมวด as on screen: what a 5 s hold picks up and moves among.
+  const idsByCategory: Record<string, string[]> = {}
+  for (const c of cells) if (c.type === 'product' && c.category) (idsByCategory[c.category] ??= []).push(c.product.id)
+  categoryIdsRef.current = idsByCategory
 
   return (
     <div className="flex flex-col h-full min-h-0 min-w-0 max-w-full space-y-2 overflow-hidden">
@@ -220,7 +290,7 @@ export function ProductGrid({
           </h4>
         </div>
       ) : (
-        <div className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden no-scrollbar pr-0.5 pb-2">
+        <div ref={scrollRef} className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden no-scrollbar pr-0.5 pb-2">
           {/* One continuous grid, left to right, no gaps between หมวด / รายการ (owner 2026-11-09); order stays
               หมวด › รายการ; the น็อต / อุปกรณ์นั่งร้าน card is the last of its host หมวด. */}
           <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-2 content-start">
@@ -239,7 +309,18 @@ export function ProductGrid({
                   product={cell.product}
                   mode={posMode}
                   allowOutOfStock={allowOutOfStock}
-                  onClick={() => onSelectProduct(cell.product, posMode)}
+                  onClick={() => {
+                    if (!consumeClick()) onSelectProduct(cell.product, posMode)
+                  }}
+                  reorderCategory={cell.category}
+                  onReorderPress={
+                    cell.category && categoryIdOf(cell.category)
+                      ? (e) => startPress(e, cell.product.id, cell.category as string)
+                      : undefined
+                  }
+                  reorderState={
+                    !drag ? null : drag.id === cell.product.id ? 'moving' : cell.category === drag.category ? null : 'locked'
+                  }
                 />
               )
             )}

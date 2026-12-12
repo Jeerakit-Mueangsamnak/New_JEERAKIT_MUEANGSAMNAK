@@ -41,6 +41,8 @@ export interface CategoryDefault {
   unitId?: string
   /** รายการ of this category, in the order they were added (ตั้งค่าเสริม › ตารางเพิ่มรายการ). */
   items?: CategoryListItem[]
+  /** POS card order of this category (product ids, owner 2026-12-12): hold a card 5 s and drag it. */
+  productOrder?: string[]
 }
 
 /** Category → default pricing type and unit for new products (UI defaults only). */
@@ -48,10 +50,14 @@ export function getCategoryDefaults(): Record<string, CategoryDefault> {
   return getPolicy<Record<string, CategoryDefault>>('category_defaults', {})
 }
 
-export async function saveCategoryDefault(categoryId: string, value: CategoryDefault | null): Promise<void> {
+export async function saveCategoryDefault(
+  categoryId: string,
+  value: CategoryDefault | null,
+  reason = 'ตั้งค่าเริ่มต้นของหมวดหมู่สินค้า'
+): Promise<void> {
   const next = { ...getCategoryDefaults() }
   // Merge: saving the pricing type / unit keeps the category's รายการ and the other way round.
   if (value) next[categoryId] = { ...next[categoryId], ...value }
   else delete next[categoryId]
-  await savePolicies({ category_defaults: next }, 'ตั้งค่าเริ่มต้นของหมวดหมู่สินค้า')
+  await savePolicies({ category_defaults: next }, reason)
 }

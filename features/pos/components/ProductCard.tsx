@@ -11,9 +11,22 @@ interface ProductCardProps {
   onClick: (product: Product) => void
   /** Quotation mode: an out-of-stock product can still be quoted (shown dimmed, not locked). */
   allowOutOfStock?: boolean
+  /** POS card reorder (owner 2026-12-12): หมวด of the card; with onReorderPress, hold 5 s then drag. */
+  reorderCategory?: string
+  onReorderPress?: (e: React.PointerEvent<HTMLDivElement>) => void
+  /** moving = this card is being moved; locked = another หมวด is being arranged. */
+  reorderState?: 'moving' | 'locked' | null
 }
 
-export function ProductCard({ product, mode = 'RENT', onClick, allowOutOfStock = false }: ProductCardProps) {
+export function ProductCard({
+  product,
+  mode = 'RENT',
+  onClick,
+  allowOutOfStock = false,
+  reorderCategory,
+  onReorderPress,
+  reorderState = null,
+}: ProductCardProps) {
   const stockValue = Number(product.availableQuantity ?? product.available_qty ?? 0)
   const available = Number.isFinite(stockValue) && stockValue > 0 ? stockValue : 0
   const isOutOfStock = available <= 0
@@ -78,7 +91,16 @@ export function ProductCard({ product, mode = 'RENT', onClick, allowOutOfStock =
         e.preventDefault()
         if (allowOutOfStock || !isOutOfStock) onClick(product)
       }}
-      className={`relative group min-h-[132px] rounded-xl p-2.5 md:p-3 border transition-all duration-200 cursor-pointer flex flex-col justify-between focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${borderStyle}`}
+      data-reorder-id={onReorderPress ? product.id : undefined}
+      data-reorder-category={onReorderPress ? reorderCategory : undefined}
+      onPointerDown={onReorderPress}
+      // A long press must not open the browser menu or select the text.
+      onContextMenu={onReorderPress ? (e) => e.preventDefault() : undefined}
+      className={`relative group min-h-[132px] rounded-xl p-2.5 md:p-3 border transition-all duration-200 cursor-pointer flex flex-col justify-between focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${borderStyle} ${
+        onReorderPress ? 'select-none [-webkit-touch-callout:none]' : ''
+      } ${reorderState === 'moving' ? 'z-10 scale-[1.03] ring-2 ring-blue-500 shadow-xl cursor-grabbing' : ''} ${
+        reorderState === 'locked' ? 'opacity-40' : ''
+      }`}
     >
       <div>
         <div className="flex items-center justify-between gap-1.5 mb-1.5">
