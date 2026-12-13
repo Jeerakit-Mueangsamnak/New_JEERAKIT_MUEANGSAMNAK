@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import React from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import type { CartItem } from '@/features/pos/services/cart-storage'
 import type { Customer } from '@/lib/types/rental-pos'
 
@@ -61,30 +61,16 @@ describe('header cart icon', () => {
     expect((screen.getByTestId('held-cart-button') as HTMLButtonElement).disabled).toBe(true)
   })
 
-  it('a held cart blinks red; a double tap opens the POS', () => {
+  it('a held cart blinks red; one tap opens the POS with the cart kept (no X, owner 2026-12-13)', () => {
     saveActiveCart(held())
     render(<HeldCartButton />)
     const button = screen.getByTestId('held-cart-button') as HTMLButtonElement
     expect(button.disabled).toBe(false)
     expect(button.querySelector('svg')?.getAttribute('class')).toContain('animate-pulse')
     fireEvent.click(button)
-    fireEvent.click(button)
     expect(nav.push).toHaveBeenCalledWith('/pos')
     expect(screen.queryByLabelText('ล้างตะกร้าสินค้า')).toBeNull()
-  })
-
-  it('a single tap shows the X; the X clears the cart (nothing else is saved)', () => {
-    vi.useFakeTimers()
-    saveActiveCart(held())
-    render(<HeldCartButton />)
-    fireEvent.click(screen.getByTestId('held-cart-button'))
-    act(() => {
-      vi.advanceTimersByTime(350)
-    })
-    expect(nav.push).not.toHaveBeenCalled()
-    fireEvent.click(screen.getByLabelText('ล้างตะกร้าสินค้า'))
-    expect(loadActiveCart('BILL')).toBeNull()
-    expect((screen.getByTestId('held-cart-button') as HTMLButtonElement).disabled).toBe(true)
+    expect(loadActiveCart('BILL')).not.toBeNull()
   })
 
   it('a quotation cart or someone else\'s cart does not light the icon', () => {
