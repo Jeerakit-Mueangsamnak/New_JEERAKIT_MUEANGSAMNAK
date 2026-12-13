@@ -106,15 +106,30 @@ export function useCardReorder({ idsOf, onDrop, scrollRef }: Options) {
         if (dragRef.current && ev.cancelable) ev.preventDefault()
       }
 
+      // iPad Safari (owner 2026-12-13): a long press selects the text and shows the copy bar. While the
+      // finger is down, nothing on the page can be selected and the press menu does not open.
+      const root = document.documentElement.style
+      const before = { webkit: root.getPropertyValue('-webkit-user-select'), plain: root.getPropertyValue('user-select') }
+      root.setProperty('-webkit-user-select', 'none')
+      root.setProperty('user-select', 'none')
+      window.getSelection()?.removeAllRanges()
+      const block = (ev: Event) => ev.preventDefault()
+
       const cleanup = () => {
         window.clearTimeout(timer)
         document.removeEventListener('pointermove', onMove)
         document.removeEventListener('pointerup', finish)
         document.removeEventListener('pointercancel', finish)
         document.removeEventListener('touchmove', onTouchMove)
+        document.removeEventListener('selectstart', block)
+        document.removeEventListener('contextmenu', block)
+        root.setProperty('-webkit-user-select', before.webkit)
+        root.setProperty('user-select', before.plain)
         if (cleanupRef.current === cleanup) cleanupRef.current = null
       }
 
+      document.addEventListener('selectstart', block)
+      document.addEventListener('contextmenu', block)
       document.addEventListener('pointermove', onMove, { passive: false })
       document.addEventListener('pointerup', finish)
       document.addEventListener('pointercancel', finish)

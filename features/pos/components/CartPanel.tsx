@@ -466,7 +466,7 @@ export function CartPanel({
                 onPointerDown={(e) => cartReorder.startPress(e, item.id, CART_GROUP)}
                 // A long press must not open the browser menu or select the text.
                 onContextMenu={(e) => e.preventDefault()}
-                className={`px-2.5 py-1.5 rounded-xl border border-slate-100 dark:border-slate-700/80 bg-slate-50/50 dark:bg-slate-900/30 flex items-start justify-between gap-2 group select-none [-webkit-touch-callout:none] transition-transform ${
+                className={`px-2.5 py-1.5 rounded-xl border border-slate-100 dark:border-slate-700/80 bg-slate-50/50 dark:bg-slate-900/30 flex items-start justify-between gap-2 group select-none [-webkit-user-select:none] [-webkit-touch-callout:none] transition-transform ${
                   moving ? 'relative z-10 scale-[1.02] ring-2 ring-blue-500 shadow-xl cursor-grabbing' : ''
                 }`}
               >

@@ -97,7 +97,7 @@ export function ProductCard({
       // A long press must not open the browser menu or select the text.
       onContextMenu={onReorderPress ? (e) => e.preventDefault() : undefined}
       className={`relative group min-h-[132px] rounded-xl p-2.5 md:p-3 border transition-all duration-200 cursor-pointer flex flex-col justify-between focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${borderStyle} ${
-        onReorderPress ? 'select-none [-webkit-touch-callout:none]' : ''
+        onReorderPress ? 'select-none [-webkit-user-select:none] [-webkit-touch-callout:none]' : ''
       } ${reorderState === 'moving' ? 'z-10 scale-[1.03] ring-2 ring-blue-500 shadow-xl cursor-grabbing' : ''} ${
         reorderState === 'locked' ? 'opacity-40' : ''
       }`}
