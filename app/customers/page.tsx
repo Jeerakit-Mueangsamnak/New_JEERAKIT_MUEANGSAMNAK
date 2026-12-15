@@ -34,6 +34,7 @@ import {
   Save,
   RefreshCw,
   ExternalLink,
+  List,
 } from 'lucide-react'
 import { CustomSelect } from '@/components/common/CustomSelect'
 import { DataTableFrame } from '@/components/common/DataTableFrame'
@@ -56,6 +57,7 @@ import {
   CustomerReturnStats,
 } from '@/lib/types/rental-pos'
 import { NewCustomerModal } from '@/features/customers/components/NewCustomerModal'
+import { CustomerListTable } from '@/features/customers/components/CustomerListTable'
 import { useToast } from '@/components/common/Toast'
 import { useCreateCustomer } from '@/features/customers/hooks/useCreateCustomer'
 import { AppModal, AppModalHeader, AppModalBody, AppModalFooter } from '@/components/common/AppModal'
@@ -539,6 +541,15 @@ export default function CustomersPage() {
           </div>
   
           <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+            {selectedCustomerId && (
+              <ActionButton
+                onClick={() => setSelectedCustomerId('')}
+                variant="neutral"
+                icon={<List className="w-4 h-4" />}
+              >
+                รายชื่อลูกค้า
+              </ActionButton>
+            )}
             <ActionButton
               onClick={handleOpenAdd}
               variant="primary"
@@ -549,7 +560,8 @@ export default function CustomersPage() {
           </div>
         </div>
 
-        {/* Sub-tabs Navigation Bar */}
+        {/* Sub-tabs Navigation Bar (only for a chosen customer; none chosen = the customer list) */}
+        {selectedCustomerId && (
         <div className={`${TABLE_TOOLBAR_CLASSES}`}>
           <div className={`${TAB_BAR_SURFACE_CLASSES} grid grid-cols-8 items-center w-full min-w-0`}>
             <button
@@ -657,12 +669,17 @@ export default function CustomersPage() {
             </button>
           </div>
         </div>
+        )}
 
         {/* Tab Content Workspace Area */}
         {isLoading ? (
           <div className="flex-1 min-h-0 flex flex-col items-center justify-center py-16 text-slate-600 dark:text-slate-400">
             <RefreshCw className="w-8 h-8 animate-spin mb-3" />
             <span className="text-sm font-semibold">กำลังโหลดข้อมูลลูกค้า...</span>
+          </div>
+        ) : !selectedCustomerId ? (
+          <div className="flex-1 min-h-0 flex flex-col overflow-hidden p-2">
+            <CustomerListTable customers={customers} onSelect={(id) => setSelectedCustomerId(id)} />
           </div>
         ) : (
           <div className="flex-1 min-h-0 flex flex-col overflow-hidden">
@@ -929,65 +946,20 @@ export default function CustomersPage() {
                             ✓ สำเนาบัตร
                           </div>
                         </div>
-                      ) : selectedCustomer ? (
-                        <div
-                          className={`relative w-[min(100cqw,calc(100cqh*85.6/53.98))] aspect-[85.6/53.98] p-3 bg-gradient-to-br from-sky-600 via-blue-700 to-indigo-800 text-white flex flex-col justify-between rounded-xl shadow-lg border border-blue-400/30${hasIdCard ? ' cursor-zoom-in select-none' : ''}`}
-                          title={hasIdCard ? 'ดับเบิ้ลคลิกเพื่อดูรูปบัตรขนาดเต็ม' : undefined}
-                          onDoubleClick={() => {
-                            if (!hasIdCard) return
-                            window.getSelection()?.removeAllRanges()
-                            void openIdCard()
-                          }}
-                          onTouchEnd={(e) => {
-                            if (!hasIdCard) return
-                            const now = Date.now()
-                            if (now - lastIdCardTapRef.current < 320) {
-                              e.preventDefault()
-                              lastIdCardTapRef.current = 0
-                              void openIdCard()
-                            } else {
-                              lastIdCardTapRef.current = now
-                            }
-                          }}
+                      ) : hasIdCard ? (
+                        /* The copy is stored but its link is not loaded yet: open it on demand (no fake card, owner 2026-12-15) */
+                        <button
+                          type="button"
+                          onClick={() => void openIdCard()}
+                          className="w-[min(100cqw,calc(100cqh*85.6/53.98))] aspect-[85.6/53.98] flex flex-col items-center justify-center gap-1 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-emerald-700 dark:text-emerald-400 text-xs font-bold hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors cursor-pointer"
                         >
-                          {hasIdCard && (
-                            <button
-                              type="button"
-                              onClick={() => void openIdCard()}
-                              className="absolute bottom-1.5 right-2 px-2 py-0.5 rounded-md bg-black/75 text-[10px] font-bold text-emerald-300 shadow-sm"
-                            >
-                              ✓ เปิดดูสำเนาบัตร
-                            </button>
-                          )}
-                          <div className="flex justify-between items-start">
-                            <div className="space-y-0.5">
-                              <p className="text-[7px] tracking-wider font-black uppercase text-sky-200">
-                                บัตรประจำตัวประชาชนไทย
-                              </p>
-                              <p className="text-[10px] font-extrabold truncate max-w-[150px] text-white">
-                                {selectedCustomer.customerName || 'ชื่อ-นามสกุล ลูกค้า'}
-                              </p>
-                            </div>
-                            <div className="w-4 h-4 rounded-full bg-yellow-400 flex items-center justify-center text-[7px] font-black text-slate-900 shrink-0 shadow-sm border border-yellow-300">
-                              TH
-                            </div>
-                          </div>
-
-                          <div className="font-mono space-y-0.5 my-auto text-center">
-                            <p className="text-[7px] text-sky-200">เลขประจำตัวประชาชน / Identification No.</p>
-                            <p className="text-xs sm:text-sm font-bold tracking-wider text-yellow-300">
-                              {selectedCustomer.idCardNumber || '-'}
-                            </p>
-                          </div>
-
-                          <div className="flex justify-between items-end text-[7px] font-mono text-sky-200 border-t border-white/20 pt-1">
-                            <span>หมดอายุ: {selectedCustomer.idCardExpiry || '-'}</span>
-                          </div>
-                        </div>
+                          <CreditCard className="w-8 h-8" />
+                          <span>เปิดดูสำเนาบัตร</span>
+                        </button>
                       ) : (
                         <div className="w-[min(100cqw,calc(100cqh*85.6/53.98))] aspect-[85.6/53.98] p-3 bg-slate-50 dark:bg-slate-900/60 text-slate-600 dark:text-slate-400 flex flex-col items-center justify-center text-center rounded-xl border border-dashed border-slate-200 dark:border-slate-800 space-y-1">
                           <CreditCard className="w-8 h-8 opacity-40 text-slate-600 dark:text-slate-400" />
-                          <p className="text-xs font-bold text-slate-600 dark:text-slate-400">กรุณาเลือกลูกค้าเพื่อแสดงข้อมูล</p>
+                          <p className="text-xs font-bold text-slate-600 dark:text-slate-400">ยังไม่มีสำเนาบัตร</p>
                         </div>
                       )}
                     </div>

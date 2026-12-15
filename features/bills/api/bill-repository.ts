@@ -563,6 +563,32 @@ export async function fetchBillIdsForProduct(productId: string): Promise<string[
   return [...new Set(rows.map((r) => r.bill_id))]
 }
 
+/**
+ * The customers with the newest bills (cancelled / void bills do not count), newest first, with the time of
+ * each one's latest bill. Reads only customer_id + created_at, page by page, until `limit` customers are found.
+ */
+export async function fetchRecentCustomerActivity(limit: number): Promise<{ customerId: string; lastAt: string }[]> {
+  const PAGE = 200
+  const MAX_PAGES = 10
+  const found = new Map<string, string>()
+  for (let page = 0; page < MAX_PAGES && found.size < limit; page += 1) {
+    const rows = await selectRows<{ customer_id: string | null; created_at: string }>(
+      createClient()
+        .from('bills')
+        .select('customer_id, created_at')
+        .not('customer_id', 'is', null)
+        .not('status', 'in', '(CANCELLED,VOID)')
+        .order('created_at', { ascending: false })
+        .range(page * PAGE, page * PAGE + PAGE - 1)
+    )
+    for (const r of rows) {
+      if (r.customer_id && !found.has(r.customer_id) && found.size < limit) found.set(r.customer_id, r.created_at)
+    }
+    if (rows.length < PAGE) break
+  }
+  return [...found].map(([customerId, lastAt]) => ({ customerId, lastAt }))
+}
+
 /** How many bills have one of these server statuses (a count only, no rows). */
 export async function countBillsWithStatus(statuses: string[]): Promise<number> {
   const { count, error } = await createClient().from('bills').select('id', { count: 'exact', head: true }).in('status', statuses)
