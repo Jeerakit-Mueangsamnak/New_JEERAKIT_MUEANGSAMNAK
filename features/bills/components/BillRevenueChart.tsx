@@ -28,6 +28,8 @@ import { dbErrorMessage } from '@/lib/db/rpc'
  * The chart is one long strip: drag it (finger, mouse, trackpad) and it follows the hand like a rope one period (day) at
  * a time, a flick keeps it stepping and slowing down (no jump of a whole window, no ‹ › buttons). Older periods load before they come into view.
  * Pointing at or tapping a point shows that period's amount. It fills the box it is put in (the page gives it 40%).
+ * Tab ยอดเงิน / กราฟเส้น (owner 2026-12-15): ยอดเงิน shows each period as a box with its whole amount, on the same
+ * draggable strip.
  */
 
 const MIN_PLOT_HEIGHT = 80
@@ -47,9 +49,22 @@ const axisMoney = (v: number) => {
   return v < 0 ? `-${s}` : s
 }
 
+/** Whole baht, no ".00" (owner 2026-12-15: "ยอดเงินจำนวนเต็ม"). */
+const wholeBaht = (v: number) => Math.round(v).toLocaleString('th-TH')
+
+/** ยอดเงิน = one box per period with its whole amount; กราฟเส้น = the lines (owner 2026-12-15). */
+type RevenueView = 'amount' | 'line'
+const REVENUE_VIEWS: ReadonlyArray<{ id: RevenueView; label: string }> = [
+  { id: 'amount', label: 'ยอดเงิน' },
+  { id: 'line', label: 'กราฟเส้น' },
+]
+
 export function BillRevenueChart() {
   // React's id has colons (":r0:"), which iPad Safari cannot follow in url(#…): the lines were not drawn there
   const clipId = `revenue-clip-${useId().replace(/[^a-zA-Z0-9_-]/g, '')}`
+  const [view, setView] = useState<RevenueView>('line')
+  /** The line view keeps room on the left for the money axis; the amount view has no axis. */
+  const padL = view === 'line' ? PAD.left : 0
   const [unit, setUnit] = useState<RevenueUnit>('day')
   const count = countOf(unit)
   /** How far back the right edge is, in whole periods (0 = the current period at the right edge). The hand moves a finer
@@ -76,12 +91,12 @@ export function BillRevenueChart() {
     ro.observe(el)
     return () => ro.disconnect()
   }, [])
-  const innerW = width - PAD.left - PAD.right
+  const innerW = width - padL - PAD.right
   const innerH = height - PAD.top - PAD.bottom
   /** Width of one period on screen. */
   const step = innerW / count
   /** Centre of period k on screen. */
-  const xOf = (k: number) => PAD.left + innerW - step / 2 - (k - pos) * step
+  const xOf = (k: number) => padL + innerW - step / 2 - (k - pos) * step
 
   // ── data, read in chunks of periods (chunk j = periods j*C .. j*C+C-1), kept per unit
   const chunk = count * chunkWindows(unit)
@@ -181,9 +196,9 @@ export function BillRevenueChart() {
   const [tip, setTip] = useState<{ k: number; key: string } | null>(null)
   const pointAt = (clientX: number, clientY: number): { k: number; key: string } | null => {
     const el = boxRef.current
-    if (!el || !hasRevenue) return null
+    if (!el || !hasRevenue || view !== 'line') return null
     const r = el.getBoundingClientRect()
-    const k = Math.max(0, Math.round(pos + (PAD.left + innerW - step / 2 - (clientX - r.left)) / step))
+    const k = Math.max(0, Math.round(pos + (padL + innerW - step / 2 - (clientX - r.left)) / step))
     const p = drawn.points[drawnOldest - k]
     if (!p) return null
     let best = drawn.series[0].key
@@ -201,6 +216,16 @@ export function BillRevenueChart() {
   const tipPoint = tip && tipSeries ? drawn.points[drawnOldest - tip.k] : undefined
   const tipTotal = tipPoint ? drawn.series.reduce((sum, s) => sum + (Number(tipPoint[s.key]) || 0), 0) : 0
 
+  /** Each drawn period's amount (all lines added), for the amount view. */
+  const periodTotals = drawn.points.map((p) => drawn.series.reduce((sum, s) => sum + (Number(p[s.key]) || 0), 0))
+  /** Text of the amount boxes shrinks when a box is narrow (12 months across an iPad). */
+  const amountText = step >= 90 ? 'text-base' : step >= 64 ? 'text-sm' : 'text-[11px]'
+
+  const pickView = (v: RevenueView) => {
+    setView(v)
+    setTip(null)
+  }
+
   const pickUnit = (u: RevenueUnit) => {
     stopSlide()
     setUnit(u)
@@ -216,6 +241,20 @@ export function BillRevenueChart() {
           <h2 className="text-xs font-bold text-slate-800 dark:text-slate-200">รายได้</h2>
           <span className="text-sm font-black text-emerald-700 dark:text-emerald-400 tabular-nums">฿{formatBaht(shown.total)}</span>
           <span className="text-[11px] font-semibold text-slate-600 dark:text-slate-400 truncate">{shownSpan.rangeLabel}</span>
+        </div>
+        <div role="tablist" aria-label="แสดงเป็น" className={TAB_CONTAINER_CLASSES}>
+          {REVENUE_VIEWS.map((v) => (
+            <button
+              key={v.id}
+              type="button"
+              role="tab"
+              aria-selected={view === v.id}
+              onClick={() => pickView(v.id)}
+              className={`${TAB_BUTTON_BASE_CLASSES} ${view === v.id ? TAB_BUTTON_ACTIVE_CLASSES : TAB_BUTTON_INACTIVE_CLASSES}`}
+            >
+              {v.label}
+            </button>
+          ))}
         </div>
         <div role="tablist" aria-label="ดูรายได้ราย" className={TAB_CONTAINER_CLASSES}>
           {REVENUE_UNITS.map((u) => (
@@ -316,55 +355,73 @@ export function BillRevenueChart() {
           wheelRest.current = setTimeout(settle, 200)
         }}
       >
-        <svg width={width} height={height} role="img" aria-label={`รายได้ ${shownSpan.rangeLabel}`} className="block absolute inset-0">
-          <defs>
-            <clipPath id={clipId}>
-              <rect x={PAD.left} y={0} width={innerW} height={height} />
-            </clipPath>
-          </defs>
-          {ticks.map((t, i) => (
-            <g key={i}>
-              <line x1={PAD.left} x2={width - PAD.right} y1={yAt(t)} y2={yAt(t)} strokeDasharray="3 3" className="stroke-slate-300 dark:stroke-slate-700" />
-              <text x={PAD.left - 6} y={yAt(t) + 3} textAnchor="end" className="fill-slate-600 dark:fill-slate-400 text-[10px] tabular-nums">
-                {axisMoney(t)}
-              </text>
-            </g>
-          ))}
-          <g clipPath={`url(#${clipId})`}>
-            {min < 0 && <line x1={PAD.left} x2={width - PAD.right} y1={yAt(0)} y2={yAt(0)} className="stroke-slate-500" />}
-            {drawn.points.map((p, i) =>
-              kOf(i) % labelEvery === 0 ? (
-                <text key={String(p.key)} x={xOf(kOf(i))} y={height - 5} textAnchor="middle" className="fill-slate-600 dark:fill-slate-400 text-[10px]">
-                  {String(p.label)}
+        {view === 'amount' && hasRevenue && (
+          <ul aria-label={`ยอดเงิน ${shownSpan.rangeLabel}`} className="absolute inset-0 overflow-hidden">
+            {drawn.points.map((p, i) => (
+              <li
+                key={String(p.key)}
+                className="absolute top-0 bottom-0 flex flex-col items-center justify-center gap-1 px-0.5 border-l border-dashed border-slate-300 dark:border-slate-700"
+                style={{ left: xOf(kOf(i)) - step / 2, width: step }}
+              >
+                <span className={`${amountText} font-black tabular-nums leading-none ${periodTotals[i] ? 'text-emerald-700 dark:text-emerald-400' : 'text-slate-400 dark:text-slate-500'}`}>
+                  ฿{wholeBaht(periodTotals[i])}
+                </span>
+                <span className="text-[10px] font-semibold text-slate-600 dark:text-slate-400 leading-none">{String(p.label)}</span>
+              </li>
+            ))}
+          </ul>
+        )}
+        {view === 'line' && (
+          <svg width={width} height={height} role="img" aria-label={`รายได้ ${shownSpan.rangeLabel}`} className="block absolute inset-0">
+            <defs>
+              <clipPath id={clipId}>
+                <rect x={padL} y={0} width={innerW} height={height} />
+              </clipPath>
+            </defs>
+            {ticks.map((t, i) => (
+              <g key={i}>
+                <line x1={padL} x2={width - PAD.right} y1={yAt(t)} y2={yAt(t)} strokeDasharray="3 3" className="stroke-slate-300 dark:stroke-slate-700" />
+                <text x={padL - 6} y={yAt(t) + 3} textAnchor="end" className="fill-slate-600 dark:fill-slate-400 text-[10px] tabular-nums">
+                  {axisMoney(t)}
                 </text>
-              ) : null
-            )}
-            {tipPoint && tip && <line x1={xOf(tip.k)} x2={xOf(tip.k)} y1={PAD.top} y2={height - PAD.bottom} className="stroke-slate-400 dark:stroke-slate-500" strokeDasharray="3 3" />}
-            {drawn.series.map((s) => (
-              <g key={s.key}>
-                <polyline
-                  fill="none"
-                  stroke={s.color}
-                  strokeWidth={2}
-                  strokeLinejoin="round"
-                  strokeLinecap="round"
-                  points={drawn.points.map((p, i) => `${xOf(kOf(i))},${yAt(Number(p[s.key]) || 0)}`).join(' ')}
-                />
-                {drawn.points.map((p, i) => (
-                  <circle
-                    key={i}
-                    cx={xOf(kOf(i))}
-                    cy={yAt(Number(p[s.key]) || 0)}
-                    r={tip && tip.k === kOf(i) && tip.key === s.key ? 5 : count <= 15 ? 3 : 2}
-                    fill={s.color}
-                    className="stroke-white dark:stroke-slate-800"
-                    strokeWidth={1.5}
-                  />
-                ))}
               </g>
             ))}
-          </g>
-        </svg>
+            <g clipPath={`url(#${clipId})`}>
+              {min < 0 && <line x1={padL} x2={width - PAD.right} y1={yAt(0)} y2={yAt(0)} className="stroke-slate-500" />}
+              {drawn.points.map((p, i) =>
+                kOf(i) % labelEvery === 0 ? (
+                  <text key={String(p.key)} x={xOf(kOf(i))} y={height - 5} textAnchor="middle" className="fill-slate-600 dark:fill-slate-400 text-[10px]">
+                    {String(p.label)}
+                  </text>
+                ) : null
+              )}
+              {tipPoint && tip && <line x1={xOf(tip.k)} x2={xOf(tip.k)} y1={PAD.top} y2={height - PAD.bottom} className="stroke-slate-400 dark:stroke-slate-500" strokeDasharray="3 3" />}
+              {drawn.series.map((s) => (
+                <g key={s.key}>
+                  <polyline
+                    fill="none"
+                    stroke={s.color}
+                    strokeWidth={2}
+                    strokeLinejoin="round"
+                    strokeLinecap="round"
+                    points={drawn.points.map((p, i) => `${xOf(kOf(i))},${yAt(Number(p[s.key]) || 0)}`).join(' ')}
+                  />
+                  {drawn.points.map((p, i) => (
+                    <circle
+                      key={i}
+                      cx={xOf(kOf(i))}
+                      cy={yAt(Number(p[s.key]) || 0)}
+                      r={tip && tip.k === kOf(i) && tip.key === s.key ? 5 : count <= 15 ? 3 : 2}
+                      fill={s.color}
+                      className="stroke-white dark:stroke-slate-800"
+                      strokeWidth={1.5}
+                    />
+                  ))}
+                </g>
+              ))}
+            </g>
+          </svg>
+        )}
         {tip && tipSeries && tipPoint && (
           <div
             role="status"
