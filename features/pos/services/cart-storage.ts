@@ -45,6 +45,10 @@ export interface CartItem {
   listUnitPrice?: number | null
   /** รายการนอกร้าน (owner 2026-11-11): typed in at the counter, no shop product, no stock. */
   isCustom?: boolean
+  /** A column line whose nut switch was on (owner 2026-12-15): the nut product and how many nuts it brings. */
+  nutFor?: { productId: string; quantity: number }
+  /** The nut line the system keeps from the columns' `nutFor` (always last in the cart, follows the columns). */
+  autoNut?: boolean
 }
 
 /** Category label of a typed-in line (รายการนอกร้าน). */

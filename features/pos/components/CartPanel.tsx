@@ -458,6 +458,10 @@ export function CartPanel({
             // price and period are "-" (the price is a per-unit figure, so "-" everywhere money would be).
             const noCharge = item.rentalType !== 'SALE' && isNoChargeRental(item.product)
             const moving = cartReorder.drag?.id === item.id
+            // Column nuts (owner 2026-12-15): not enough in stock = shown on the line; paying waits for a stock check
+            const nutNeed = item.autoNut ? items.filter((i) => i.productId === item.productId).reduce((sum, i) => sum + i.quantity, 0) : 0
+            const nutFree = Number(item.product.availableQuantity ?? item.product.available_qty ?? 0)
+            const nutShort = item.autoNut && nutNeed > nutFree ? nutNeed - nutFree : 0
             return (
               <div
                 key={item.id}
@@ -500,6 +504,11 @@ export function CartPanel({
                       </span>
                     )}
                   </div>
+                  {nutShort > 0 && (
+                    <div role="alert" className="text-xs font-bold text-red-700 dark:text-red-400">
+                      น็อตในสต็อกไม่พอ: มี {nutFree} ขาด {nutShort} — เช็คสต็อกก่อนชำระเงิน
+                    </div>
+                  )}
                 </div>
 
                 {/* One icon per text line (each h-4 = one text-xs line, gap-1 = space-y-1),
@@ -516,7 +525,7 @@ export function CartPanel({
                   >
                     <Trash2 className="w-3.5 h-3.5" />
                   </button>
-                  {onEditItem && (
+                  {onEditItem && !item.autoNut && (
                     <button
                       type="button"
                       onClick={() => {

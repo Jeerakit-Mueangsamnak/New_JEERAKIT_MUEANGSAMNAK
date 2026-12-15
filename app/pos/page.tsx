@@ -1,13 +1,14 @@
 'use client'
 
-import React, { Suspense, useState, useEffect } from 'react'
+import React, { Suspense, useState, useEffect, useRef } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { ProductGrid } from '@/features/pos/components/ProductGrid'
 import { CartPanel } from '@/features/pos/components/CartPanel'
 import { QuantityModal } from '@/features/pos/components/QuantityModal'
 import { CustomItemModal, type CustomItemData } from '@/features/pos/components/CustomItemModal'
 import { NutAccessoryModal, ScaffoldAccessoryModal, type AccessoryLine } from '@/features/pos/components/AccessoryModals'
-import { accessoryWindowFor } from '@/features/pos/services/accessory-rules'
+import { accessoryWindowFor, columnNutPlan } from '@/features/pos/services/accessory-rules'
+import { columnNutShortages, syncColumnNutLines } from '@/features/pos/services/column-nuts'
 import { Product, Customer, Quotation } from '@/lib/types/rental-pos'
 import { useToast } from '@/components/common/Toast'
 import { useCreateCustomer } from '@/features/customers/hooks/useCreateCustomer'
@@ -291,6 +292,28 @@ function POSContent() {
     return () => window.removeEventListener(CART_CHANGED_EVENT, onCartChanged)
   }, [isQuotationMode])
 
+  // Column nuts (owner 2026-12-15): one nut line per nut size, kept from the columns, always at the bottom.
+  const hadAutoNut = useRef<Set<string>>(new Set())
+  useEffect(() => {
+    const next = syncColumnNutLines(cartItems, productsList, hadAutoNut.current)
+    hadAutoNut.current = new Set(next.filter((i) => i.autoNut && i.productId).map((i) => i.productId as string))
+    if (next !== cartItems) setCartItems(next)
+  }, [cartItems, productsList])
+
+  /** The nut window data of a column (null = not a column); nutFree leaves out what other lines already use. */
+  const nutPlanFor = (product: Product, exceptLineId?: string) => {
+    const plan = columnNutPlan(product, productsList)
+    if (!plan) return null
+    const nut = plan.nut
+    const used = nut
+      ? cartItems
+          .filter((i) => i.id !== exceptLineId)
+          .reduce((sum, i) => sum + (i.nutFor?.productId === nut.id ? i.nutFor.quantity : !i.autoNut && i.productId === nut.id ? i.quantity : 0), 0)
+      : 0
+    const free = Number(nut?.availableQuantity ?? nut?.available_qty ?? 0)
+    return { inch: plan.inch, perColumn: plan.perColumn, nutName: nut?.name ?? null, nutFree: Math.max(0, free - used) }
+  }
+
   const handleSelectProduct = (product: Product, mode: 'RENT' | 'SALE' = 'RENT') => {
     // Column nuts and scaffold parts open their own window (owner 2026-11-09); everything else the quantity window.
     const accessory = mode === 'RENT' ? accessoryWindowFor(product) : null
@@ -328,7 +351,8 @@ function POSContent() {
       lines.forEach(({ product, quantity }, idx) => {
         const unitPrice = cartLineListPrice({ product, rentalType: 'NORMAL', itemType: 'RENT' }) ?? 0
         const existing = next.find(
-          (item) => item.productId === product.id && item.rentalType === 'NORMAL' && !isSaleCartItem(item) && item.unitPrice === unitPrice
+          (item) =>
+            !item.autoNut && item.productId === product.id && item.rentalType === 'NORMAL' && !isSaleCartItem(item) && item.unitPrice === unitPrice
         )
         if (existing) {
           const qty = existing.quantity + quantity
@@ -370,6 +394,7 @@ function POSContent() {
     dailyStartDate?: Date
     dailyEndDate?: Date
     billableDays?: number
+    nutQuantity?: number | null
   }, replaceItem?: CartItem) => {
     if (data.product.status !== 'ACTIVE') {
       showToast('สินค้าไม่พร้อมทำรายการ', `สินค้า ${data.product.name} ไม่ได้เปิดใช้งานแล้ว`, 'ERROR')
@@ -434,6 +459,9 @@ function POSContent() {
       lineTotal,
       requiresReturn: !isSale, // Adding this per MASTER rule C
     }
+    // Column nuts: the line carries its nuts; the nut line itself is kept by the effect above.
+    const nutProduct = !isSale && data.nutQuantity ? columnNutPlan(data.product, productsList)?.nut : null
+    if (nutProduct && data.nutQuantity) newItem.nutFor = { productId: nutProduct.id, quantity: data.nutQuantity }
 
     if (replaceItem) {
       // Same line, new values; keep the product's own price so a price change is still detected.
@@ -484,6 +512,16 @@ function POSContent() {
   }
 
   const handleCheckout = () => {
+    // Not enough nuts for the columns: the bill cannot be paid until the stock is checked (owner 2026-12-15).
+    const short = isQuotationMode ? [] : columnNutShortages(cartItems, productsList)
+    if (short.length > 0) {
+      showToast(
+        'น็อตในสต็อกไม่พอ',
+        short.map((s) => `${s.name}: ต้องการ ${s.need} มี ${s.free} (ขาด ${s.need - s.free})`).join(', ') + ' — เช็คสต็อกก่อนชำระเงิน',
+        'ERROR'
+      )
+      return
+    }
     if (!isQuotationMode) {
       router.push('/pos/checkout')
       return
@@ -620,6 +658,7 @@ function POSContent() {
           product={selectedProduct}
           mode={selectedProductMode}
           allowOverStock={isQuotationMode}
+          nutPlan={selectedProductMode === 'RENT' ? nutPlanFor(selectedProduct) : null}
           onAdd={handleAddToCart}
           onClose={() => setSelectedProduct(null)}
         />
@@ -668,6 +707,8 @@ function POSContent() {
             dailyStartDate: editingCartItem.dailyStartDate,
             dailyEndDate: editingCartItem.dailyEndDate,
           }}
+          nutPlan={isSaleCartItem(editingCartItem) ? null : nutPlanFor(editingCartItem.product, editingCartItem.id)}
+          initialNut={{ on: Boolean(editingCartItem.nutFor), quantity: editingCartItem.nutFor?.quantity ?? 0 }}
           submitLabel="บันทึกการแก้ไข"
           onAdd={(data) => handleAddToCart(data, editingCartItem)}
           onClose={() => setEditingCartItem(null)}

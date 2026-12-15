@@ -7,6 +7,7 @@ import { AppModal, AppModalHeader, AppModalBody, AppModalFooter } from '@/compon
 import { CustomDatePicker, getLocalDateString } from '@/components/common/CustomDatePicker'
 import { NumericInput } from '@/components/common/NumericInput'
 import { QuickQuantityGrid } from '@/features/pos/components/QuickQuantityGrid'
+import { SettingsSwitch } from '@/features/settings/components/SettingsRows'
 
 export type CartRentalType = 'NORMAL' | 'DAILY' | 'SALE'
 
@@ -34,8 +35,14 @@ interface QuantityModalProps {
     dailyStartDate?: Date
     dailyEndDate?: Date
     billableDays?: number
+    /** Column nuts (owner 2026-12-15): how many nuts go with this column; null = switch off / not a column. */
+    nutQuantity?: number | null
   }) => void
   onClose: () => void
+  /** A column of หมวด แบบเสา: its nut size, nuts per column and the nut product (null = not set up in สินค้า). */
+  nutPlan?: { inch: number; perColumn: number; nutName: string | null; nutFree: number } | null
+  /** Editing a column line: its nut switch and nut count. */
+  initialNut?: { on: boolean; quantity: number }
   /** Quotation mode: more than the free stock may be quoted (warning only). */
   allowOverStock?: boolean
   /** Editing a cart line: open with its values (dates as YYYY-MM-DD). */
@@ -50,7 +57,17 @@ interface QuantityModalProps {
   submitLabel?: string
 }
 
-export function QuantityModal({ product, mode = 'RENT', onAdd, onClose, allowOverStock = false, initial, submitLabel = 'เพิ่มลงตะกร้า' }: QuantityModalProps) {
+export function QuantityModal({
+  product,
+  mode = 'RENT',
+  onAdd,
+  onClose,
+  allowOverStock = false,
+  initial,
+  submitLabel = 'เพิ่มลงตะกร้า',
+  nutPlan = null,
+  initialNut,
+}: QuantityModalProps) {
   const defaultDays = 1
   const calculationMode = 'START_DATE_IS_DAY_ONE'
 
@@ -78,6 +95,19 @@ export function QuantityModal({ product, mode = 'RENT', onAdd, onClose, allowOve
   const [unitPrice, setUnitPrice] = useState<number | ''>(initial ? initial.unitPrice : initialUnitPrice)
   const [usageCount, setUsageCount] = useState<number | ''>(initial?.usageCount ?? 1)
 
+  // Column nuts (owner 2026-12-15): switch in the box's name, on at first; the box starts with columns × nuts per
+  // column and follows the column count, and can be typed over. Works only while the switch is on.
+  const nutReady = Boolean(nutPlan && nutPlan.nutName) && !isSale
+  const [nutOn, setNutOn] = useState<boolean>(nutReady && (initialNut ? initialNut.on : true))
+  const autoNuts = (qty: number | '') => (nutPlan ? Math.max(0, typeof qty === 'number' ? qty : 0) * nutPlan.perColumn : 0)
+  const [nutQty, setNutQty] = useState<number | ''>(initialNut?.on ? initialNut.quantity : autoNuts(initial ? initial.quantity : 1))
+  const setQuantity = (val: number | '') => {
+    setInputQty(val)
+    setNutQty(autoNuts(val))
+  }
+  const nutCount = typeof nutQty === 'number' ? nutQty : 0
+  const nutShort = nutOn && nutPlan ? Math.max(0, nutCount - nutPlan.nutFree) : 0
+
   const today = new Date()
   const defaultEnd = new Date()
   defaultEnd.setDate(today.getDate() + Math.max(0, defaultDays - 1))
@@ -104,7 +134,7 @@ export function QuantityModal({ product, mode = 'RENT', onAdd, onClose, allowOve
       submitItem(num)
     } else {
       setSelectedQty(num)
-      setInputQty(num)
+      setQuantity(num)
       setPendingConfirm(true)
     }
   }
@@ -137,6 +167,7 @@ export function QuantityModal({ product, mode = 'RENT', onAdd, onClose, allowOve
       dailyStartDate: rentalType === 'DAILY' ? new Date(startDate) : undefined,
       dailyEndDate: rentalType === 'DAILY' ? new Date(endDate) : undefined,
       billableDays: rentalType === 'DAILY' ? billableDays : 1,
+      nutQuantity: nutReady && nutOn ? Math.max(0, nutCount) : null,
     })
     onClose()
   }
@@ -192,7 +223,7 @@ export function QuantityModal({ product, mode = 'RENT', onAdd, onClose, allowOve
             <NumericInput
               value={inputQty}
               onChange={(val) => {
-                setInputQty(val)
+                setQuantity(val)
                 setSelectedQty(typeof val === 'number' && val <= 50 ? val : null)
                 setPendingConfirm(false)
               }}
@@ -216,20 +247,62 @@ export function QuantityModal({ product, mode = 'RENT', onAdd, onClose, allowOve
           </div>
         )}
 
-        {rentalType === 'NORMAL' && (
-          <div>
-            <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
-              จำนวนรอบการใช้งาน
-            </label>
-            <NumericInput
-              value={usageCount}
-              onChange={(val) => setUsageCount(val)}
-              defaultValueOnBlur={1}
-              min={1}
-              allowDecimals={false}
-              placeholder="1"
-              className="w-full sm:w-1/2 px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 font-semibold focus:ring-2 focus:ring-emerald-500 focus:outline-none"
-            />
+        {(rentalType === 'NORMAL' || (nutPlan && !isSale)) && (
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            {rentalType === 'NORMAL' ? (
+              <div>
+                <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                  จำนวนรอบการใช้งาน
+                </label>
+                <NumericInput
+                  value={usageCount}
+                  onChange={(val) => setUsageCount(val)}
+                  defaultValueOnBlur={1}
+                  min={1}
+                  allowDecimals={false}
+                  placeholder="1"
+                  className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 font-semibold focus:ring-2 focus:ring-emerald-500 focus:outline-none"
+                />
+              </div>
+            ) : (
+              <div className="hidden sm:block" />
+            )}
+
+            {/* Column nuts (owner 2026-12-15): under จำนวนที่ต้องการ, the switch is in the box's name */}
+            {nutPlan && !isSale && (
+              <div>
+                <div className="flex items-center gap-2 mb-1">
+                  <SettingsSwitch
+                    checked={nutOn}
+                    onChange={setNutOn}
+                    disabled={!nutReady}
+                    label={`ใส่น็อต ${nutPlan.inch}" อัตโนมัติ`}
+                  />
+                  <span className="text-xs font-medium text-slate-700 dark:text-slate-300">
+                    {nutReady ? `น็อต ${nutPlan.inch}" (ต้นละ ${nutPlan.perColumn})` : `ไม่พบสินค้าน็อต ${nutPlan.inch}"`}
+                  </span>
+                </div>
+                <NumericInput
+                  aria-label={`จำนวนน็อต ${nutPlan.inch}"`}
+                  value={nutOn ? nutQty : ''}
+                  onChange={(val) => setNutQty(val)}
+                  defaultValueOnBlur={0}
+                  min={0}
+                  allowDecimals={false}
+                  disabled={!nutOn}
+                  className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 font-semibold focus:ring-2 focus:ring-emerald-500 focus:outline-none disabled:bg-slate-100 dark:disabled:bg-slate-900 disabled:text-slate-400 disabled:cursor-not-allowed"
+                />
+              </div>
+            )}
+          </div>
+        )}
+
+        {nutShort > 0 && nutPlan && (
+          <div role="alert" className="flex items-center gap-2 p-3 rounded-xl bg-red-50 dark:bg-red-950/40 text-red-800 dark:text-red-300 border border-red-200 dark:border-red-900 text-xs">
+            <AlertTriangle className="w-4 h-4 shrink-0 text-red-700 dark:text-red-400" />
+            <span>
+              {`น็อต ${nutPlan.inch}"`} ในสต็อกไม่พอ: ต้องการ {nutCount} มี {nutPlan.nutFree} (ขาด {nutShort}) — ใส่เสาได้ แต่ต้องเช็คสต็อกน็อตก่อนชำระเงิน
+            </span>
           </div>
         )}
 

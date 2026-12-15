@@ -23,18 +23,18 @@ const NUT_CATEGORIES = [ACCESSORY_CATEGORY_OF.NUT, ACCESSORY_CATEGORY_OF.SCAFFOL
 
 /** Column section → nut length (inches). */
 export const NUT_SECTIONS = [
-  { label: 'เสา 15×15', inch: 12 },
-  { label: 'เสา 20×20', inch: 14 },
-  { label: 'เสา 25×25', inch: 16 },
+  { label: 'เสา 15×15', size: 15, inch: 12 },
+  { label: 'เสา 20×20', size: 20, inch: 14 },
+  { label: 'เสา 25×25', size: 25, inch: 16 },
 ] as const
 
 /** Column height → nuts per column. */
 export const NUT_HEIGHTS = [
-  { label: '1.00 ม.', perColumn: 4 },
-  { label: '1.50 ม.', perColumn: 6 },
-  { label: '2.00 ม.', perColumn: 8 },
-  { label: '3.00 ม.', perColumn: 12 },
-  { label: '3.50 ม.', perColumn: 14 },
+  { label: '1.00 ม.', metres: 1, perColumn: 4 },
+  { label: '1.50 ม.', metres: 1.5, perColumn: 6 },
+  { label: '2.00 ม.', metres: 2, perColumn: 8 },
+  { label: '3.00 ม.', metres: 3, perColumn: 12 },
+  { label: '3.50 ม.', metres: 3.5, perColumn: 14 },
 ] as const
 
 /** One scaffold set uses these parts (owner 2026-11-09: joints are counted in pieces). */
@@ -93,6 +93,25 @@ export function findNutProduct(products: Product[], inch: number): Product | nul
 export function findScaffoldPart(products: Product[], key: ScaffoldPartKey): Product | null {
   const label = squash(SCAFFOLD_PARTS.find((p) => p.key === key)!.label)
   return inGroup(products, 'SCAFFOLD').find((p) => squash(p.name).startsWith(label)) ?? null
+}
+
+/**
+ * Nuts of a column product (owner 2026-12-15: a column added to the cart brings its nuts). The column is a
+ * product of หมวด แบบเสา named "<section>x<section>x<height>" (e.g. "แบบเสา 20x20x3.00"); its section picks the nut
+ * length and its height the nuts per column, from the tables above. null = not a column, or a size the tables do
+ * not have (no number is made up).
+ */
+export function columnNutPlan(
+  column: Pick<Product, 'category' | 'listItem' | 'name'>,
+  products: Product[]
+): { inch: number; perColumn: number; nut: Product | null } | null {
+  if (squash(column.category) !== squash(ACCESSORY_CATEGORY_OF.NUT) || accessoryWindowFor(column)) return null
+  const m = /(\d+)\s*[x×X]\s*(\d+)\s*[x×X]\s*(\d+(?:\.\d+)?)/.exec(column.name || '')
+  if (!m || m[1] !== m[2]) return null
+  const section = NUT_SECTIONS.find((s) => s.size === Number(m[1]))
+  const height = NUT_HEIGHTS.find((h) => Math.abs(h.metres - Number(m[3])) < 0.001)
+  if (!section || !height) return null
+  return { inch: section.inch, perColumn: height.perColumn, nut: findNutProduct(products, section.inch) }
 }
 
 /** A rental product the shop does not charge rent for (shown as "ไม่คิดเงิน"). */
