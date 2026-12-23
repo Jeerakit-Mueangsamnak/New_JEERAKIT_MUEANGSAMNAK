@@ -6,6 +6,7 @@ import Link from 'next/link'
 import { Lock, ArrowRight, CheckCircle2, AlertCircle, Eye, EyeOff } from 'lucide-react'
 import { logout, updatePassword } from '@/app/actions/auth'
 import { AuthLayout } from '@/features/auth/components/AuthLayout'
+import { PASSWORD_HINT, PASSWORD_MAX_LENGTH, passwordError } from '@/features/auth/services/account-rules'
 import { useAuth } from '@/features/auth/contexts/AuthContext'
 import { createClient } from '@/lib/supabase/client'
 
@@ -32,8 +33,9 @@ export default function ResetPasswordPage() {
     e.preventDefault()
     setError(null)
 
-    if (password.length < 8) {
-      setError('รหัสผ่านต้องมีความยาวอย่างน้อย 8 ตัวอักษร')
+    const pwdError = passwordError(password)
+    if (pwdError) {
+      setError(pwdError)
       return
     }
 
@@ -141,7 +143,8 @@ export default function ResetPasswordPage() {
                   required
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
-                  placeholder="อย่างน้อย 8 ตัวอักษร"
+                  placeholder="8-30 ตัวอักษร"
+                  maxLength={PASSWORD_MAX_LENGTH}
                   autoFocus
                   className="w-full pl-10 pr-10 py-2.5 bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-xl text-slate-900 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-600 focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500 transition-all"
                 />
@@ -154,6 +157,7 @@ export default function ResetPasswordPage() {
                   {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                 </button>
               </div>
+              <p className="mt-1 text-[10px] text-slate-600 dark:text-slate-400">{PASSWORD_HINT}</p>
             </div>
 
             <div>

@@ -16,7 +16,7 @@ const stamp = Date.now();
 const STAFF = {
   username: `reset_e2e_${stamp}`,
   password: 'ResetE2E-Old!2026',
-  newPassword: 'ResetE2E-New!2026',
+  newPassword: 'ResetE2E-New_2026',
   email: `reset_e2e_${stamp}@example.com`,
 };
 
@@ -95,7 +95,7 @@ test('ลืมรหัสผ่าน: ขอลิงก์ทางอีเ
   await page.goto(target.toString());
   await page.waitForURL('**/reset-password**', { timeout: 20000 });
 
-  await page.getByPlaceholder('อย่างน้อย 8 ตัวอักษร').fill(STAFF.newPassword);
+  await page.getByPlaceholder('8-30 ตัวอักษร').fill(STAFF.newPassword);
   await page.getByPlaceholder('กรอกรหัสผ่านใหม่ซ้ำอีกครั้ง').fill(STAFF.newPassword);
   await page.locator('button[type="submit"]').click();
   await expect(page.getByText('เปลี่ยนรหัสผ่านสำเร็จ')).toBeVisible({ timeout: 15000 });

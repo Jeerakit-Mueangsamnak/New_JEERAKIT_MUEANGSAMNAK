@@ -4,7 +4,15 @@ import { createClient as createServerSupabase } from '@/lib/supabase/server'
 import { createAdminClient, validateSupabaseAdminConfig } from '@/lib/supabase/admin'
 import { getSupabasePublicKey } from '@/lib/supabase/env'
 import { SYSTEM_SETUP_ERROR, WRONG_CREDENTIALS, normalizeUsername, resolveUsernameToEmail } from '@/lib/supabase/username-auth'
+import { cleanUsernameInput, passwordError, usernameError } from '@/features/auth/services/account-rules'
+import { cleanEmailInput, emailFormatError } from '@/features/auth/services/email-format'
 import { loginThrottleKeys, loginWaitMessage, loginWaitSeconds, recordLoginAttempt } from '@/lib/supabase/login-throttle'
+
+/** Supabase Auth refused the password by its own policy (Dashboard: Auth > Password requirements). */
+// Should not happen while Supabase's requirement matches account-rules.ts
+const SUPABASE_WEAK_PASSWORD = 'ระบบยืนยันตัวตนไม่รับรหัสผ่านนี้ กรุณาติดต่อเจ้าของร้าน'
+/** Supabase's e-mail sending limit was hit. Same text whether or not the address has an account. */
+const EMAIL_RATE_LIMITED = 'ส่งอีเมลบ่อยเกินไป กรุณารอประมาณ 1 ชั่วโมงแล้วลองใหม่'
 
 /** An unknown user name answers after about the same time as a wrong password, so timing does not tell them apart. */
 const unknownUserDelay = () => new Promise((resolve) => setTimeout(resolve, 250 + Math.floor(Math.random() * 250)))
@@ -213,22 +221,19 @@ export async function registerUser(formData: {
       }
     }
 
-    const cleanUsername = normalizeUsername(rawUsername)
+    // Stored with its letter case (owner 2026-12-24: starts with a capital); unique and signed in case-insensitively
+    const cleanUsername = cleanUsernameInput(rawUsername)
     const cleanEmail = rawEmail.toLowerCase()
 
-    // Validation
-    if (cleanUsername.length < 3) {
-      return {
-        success: false,
-        error: 'ชื่อผู้ใช้งานต้องมีความยาวอย่างน้อย 3 ตัวอักษร',
-      }
+    // Validation (account-rules.ts, same rules as the sign-up screen)
+    const nameError = usernameError(cleanUsername)
+    if (nameError) {
+      return { success: false, error: nameError }
     }
 
-    if (password.length < 8) {
-      return {
-        success: false,
-        error: 'รหัสผ่านต้องมีความยาวอย่างน้อย 8 ตัวอักษร',
-      }
+    const pwdError = passwordError(password)
+    if (pwdError) {
+      return { success: false, error: pwdError }
     }
 
     const configCheck = validateSupabaseAdminConfig()
@@ -243,7 +248,7 @@ export async function registerUser(formData: {
     const { data: existingProfile, error: profileLookupError } = await adminClient
       .from('profiles')
       .select('id')
-      .eq('username', cleanUsername)
+      .eq('username_key', normalizeUsername(cleanUsername))
       .maybeSingle()
 
     if (profileLookupError) {
@@ -297,10 +302,10 @@ export async function registerUser(formData: {
         }
       }
       if (signUpError?.code === 'weak_password') {
-        return {
-          success: false,
-          error: 'รหัสผ่านไม่ปลอดภัยพอตามนโยบายของระบบ กรุณาตั้งรหัสผ่านใหม่',
-        }
+        return { success: false, error: SUPABASE_WEAK_PASSWORD }
+      }
+      if (signUpError?.code === 'over_email_send_rate_limit' || signUpError?.status === 429) {
+        return { success: false, error: EMAIL_RATE_LIMITED }
       }
       return {
         success: false,
@@ -336,22 +341,26 @@ export async function registerUser(formData: {
  */
 export async function resetPasswordForEmail(email: string): Promise<AuthActionResult> {
   try {
-    const rawEmail = (email || '').trim()
-    if (!rawEmail) {
-      return { success: false, error: 'กรุณากรอกอีเมล' }
+    const formatError = emailFormatError(email)
+    if (formatError) {
+      return { success: false, error: formatError }
     }
 
     const serverClient = await createServerSupabase()
     const siteUrl = await getSiteUrl()
 
-    const { error } = await serverClient.auth.resetPasswordForEmail(rawEmail.toLowerCase(), {
+    const { error } = await serverClient.auth.resetPasswordForEmail(cleanEmailInput(email), {
       redirectTo: `${siteUrl}/auth/callback?next=/reset-password`,
     })
 
     if (error) {
       // Don't expose if account exists or not, standard practice for security
       // Just log it and return generic success or specific non-enumeration errors if any
-      console.error('Reset password error:', error)
+      console.error('Reset password error:', error.code || error.message)
+      // Supabase's mail limit (built-in sender: a few mails per hour) -> say "wait", not "failed"
+      if (error.code === 'over_email_send_rate_limit' || error.status === 429) {
+        return { success: false, error: EMAIL_RATE_LIMITED }
+      }
       return { success: false, error: 'ไม่สามารถส่งลิงก์รีเซ็ตรหัสผ่านได้ กรุณาลองใหม่อีกครั้ง' }
     }
 
@@ -368,8 +377,9 @@ export async function resetPasswordForEmail(email: string): Promise<AuthActionRe
  */
 export async function updatePassword(password: string): Promise<AuthActionResult> {
   try {
-    if (!password || password.length < 8) {
-      return { success: false, error: 'รหัสผ่านต้องมีความยาวอย่างน้อย 8 ตัวอักษร' }
+    const pwdError = passwordError(password)
+    if (pwdError) {
+      return { success: false, error: pwdError }
     }
 
     const serverClient = await createServerSupabase()
@@ -393,7 +403,7 @@ export async function updatePassword(password: string): Promise<AuthActionResult
         return { success: false, error: 'รหัสผ่านใหม่ต้องไม่ซ้ำกับรหัสผ่านเดิม' }
       }
       if (error.code === 'weak_password') {
-        return { success: false, error: 'รหัสผ่านไม่ปลอดภัยพอตามนโยบายของระบบ กรุณาตั้งรหัสผ่านใหม่' }
+        return { success: false, error: SUPABASE_WEAK_PASSWORD }
       }
       return { success: false, error: 'ไม่สามารถเปลี่ยนรหัสผ่านได้ กรุณาลองใหม่อีกครั้ง' }
     }

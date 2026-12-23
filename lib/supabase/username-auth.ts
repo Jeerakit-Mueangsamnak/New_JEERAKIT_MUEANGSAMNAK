@@ -13,6 +13,7 @@ export const WRONG_CREDENTIALS = 'ชื่อผู้ใช้หรือร�
  *  The detail goes to the server log only, so setting names never show to the public. */
 export const SYSTEM_SETUP_ERROR = 'การตั้งค่าระบบไม่ถูกต้อง กรุณาติดต่อผู้ดูแลระบบ'
 
+/** Sign-in lookup key: matches profiles.username_key (= lower(username)), so the user name is case-insensitive. */
 export function normalizeUsername(username: string): string {
   return username.trim().replace(/^@+/, '').toLowerCase()
 }
@@ -40,7 +41,7 @@ export async function resolveUsernameToEmail(username: string): Promise<{
     const { data: profile, error: profileError } = await adminClient
       .from('profiles')
       .select('id, email, username, status, is_approved')
-      .eq('username', cleanUsername)
+      .eq('username_key', cleanUsername)
       .maybeSingle()
 
     if (profileError) {

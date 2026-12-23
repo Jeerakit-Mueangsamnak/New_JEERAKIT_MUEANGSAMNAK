@@ -118,12 +118,12 @@ describe('Supabase Username Auth Flow (Mock / Isolated Test Environment)', () =>
       const url = new URL(urlStr)
 
       if (url.pathname.includes('/rest/v1/profiles')) {
-        const usernameParam = url.searchParams.get('username') || ''
+        const usernameParam = url.searchParams.get('username_key') || url.searchParams.get('username') || ''
         let matched: MockProfile[] = []
 
         if (usernameParam.startsWith('eq.')) {
           const target = usernameParam.slice(3)
-          matched = mockProfiles.filter((p) => p.username === target)
+          matched = mockProfiles.filter((p) => p.username.toLowerCase() === target)
         } else if (usernameParam === 'ilike.shop_user') {
           matched = [mockProfiles[1], mockProfiles[2]]
         } else if (usernameParam === 'ilike.shopx%') {

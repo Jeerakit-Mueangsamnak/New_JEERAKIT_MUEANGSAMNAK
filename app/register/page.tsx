@@ -7,6 +7,14 @@ import { useRouter } from 'next/navigation'
 import { User, Mail, Lock, ArrowRight, AlertCircle, Eye, EyeOff } from 'lucide-react'
 import { registerUser } from '@/app/actions/auth'
 import { AuthLayout } from '@/features/auth/components/AuthLayout'
+import {
+  PASSWORD_HINT,
+  PASSWORD_MAX_LENGTH,
+  USERNAME_HINT,
+  USERNAME_MAX_LENGTH,
+  passwordError,
+  usernameError,
+} from '@/features/auth/services/account-rules'
 
 export default function RegisterPage() {
   const router = useRouter()
@@ -28,13 +36,20 @@ export default function RegisterPage() {
     e.preventDefault()
     setError(null)
 
-    if (password !== confirmPassword) {
-      setError('รหัสผ่านและการยืนยันรหัสผ่านไม่ตรงกัน')
+    const nameError = usernameError(username)
+    if (nameError) {
+      setError(nameError)
       return
     }
 
-    if (password.length < 8) {
-      setError('รหัสผ่านต้องมีความยาวอย่างน้อย 8 ตัวอักษร')
+    const pwdError = passwordError(password)
+    if (pwdError) {
+      setError(pwdError)
+      return
+    }
+
+    if (password !== confirmPassword) {
+      setError('รหัสผ่านและการยืนยันรหัสผ่านไม่ตรงกัน')
       return
     }
 
@@ -144,10 +159,15 @@ export default function RegisterPage() {
                   required
                   value={username}
                   onChange={(e) => setUsername(e.target.value)}
-                  placeholder="somchai_pos"
+                  maxLength={USERNAME_MAX_LENGTH}
+                  autoCapitalize="none"
+                  autoCorrect="off"
+                  spellCheck={false}
+                  placeholder="Somchai_pos"
                   className="w-full pl-8 pr-3 py-2 bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-xl text-slate-900 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-600 focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500"
                 />
               </div>
+              <p className="mt-1 text-[10px] text-slate-600 dark:text-slate-400">{USERNAME_HINT}</p>
             </div>
           </div>
 
@@ -163,7 +183,8 @@ export default function RegisterPage() {
                   required
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
-                  placeholder="อย่างน้อย 12 ตัวอักษร"
+                  maxLength={PASSWORD_MAX_LENGTH}
+                  placeholder="8-30 ตัวอักษร"
                   className="w-full pl-9 pr-9 py-2 bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-xl text-slate-900 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-600 focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500"
                 />
                 <button
@@ -175,6 +196,7 @@ export default function RegisterPage() {
                   {showPassword ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
                 </button>
               </div>
+              <p className="mt-1 text-[10px] text-slate-600 dark:text-slate-400">{PASSWORD_HINT}</p>
             </div>
 
             <div>
@@ -188,6 +210,7 @@ export default function RegisterPage() {
                   required
                   value={confirmPassword}
                   onChange={(e) => setConfirmPassword(e.target.value)}
+                  maxLength={PASSWORD_MAX_LENGTH}
                   placeholder="กรอกรหัสผ่านซ้ำ"
                   className="w-full pl-9 pr-9 py-2 bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-xl text-slate-900 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-600 focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500"
                 />

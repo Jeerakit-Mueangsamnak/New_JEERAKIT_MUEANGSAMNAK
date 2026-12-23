@@ -6,6 +6,7 @@ import Link from 'next/link'
 import { CheckCircle2, Clock, RefreshCw, ArrowRight, Mail } from 'lucide-react'
 import { createClient } from '@/lib/supabase/client'
 import { AuthLayout } from '@/features/auth/components/AuthLayout'
+import { cleanEmailInput, emailFormatError } from '@/features/auth/services/email-format'
 
 type VerifyState = 'CHECKING' | 'VERIFIED' | 'EXPIRED'
 
@@ -42,8 +43,14 @@ export default function VerifyEmailPage() {
   }, [supabase])
 
   const handleResend = async () => {
-    const email = (userEmail || emailInput).trim().toLowerCase()
-    if (!email || isResending) return
+    if (isResending) return
+    // Check the address here: an empty or mistyped one used to reach Supabase and fail as "invalid format"
+    const formatError = emailFormatError(userEmail || emailInput)
+    if (formatError) {
+      setResendError(formatError)
+      return
+    }
+    const email = cleanEmailInput(userEmail || emailInput)
     setIsResending(true)
     setResendError(null)
     try {
@@ -56,7 +63,9 @@ export default function VerifyEmailPage() {
         setResendError(
           error.status === 429
             ? 'ส่งอีเมลบ่อยเกินไป กรุณารอสักครู่แล้วลองใหม่'
-            : 'ไม่สามารถส่งอีเมลยืนยันได้ กรุณาลองใหม่อีกครั้ง'
+            : error.code === 'validation_failed' || error.code === 'email_address_invalid'
+              ? 'รูปแบบอีเมลไม่ถูกต้อง เช่น name@gmail.com'
+              : 'ไม่สามารถส่งอีเมลยืนยันได้ กรุณาลองใหม่อีกครั้ง'
         )
         return
       }
@@ -115,10 +124,17 @@ export default function VerifyEmailPage() {
               <Clock className="w-7 h-7" />
             </div>
             <div className="space-y-1">
-              <h3 className="text-base font-bold text-slate-900 dark:text-white">ลิงก์ยืนยันอีเมลหมดอายุ</h3>
+              <h3 className="text-base font-bold text-slate-900 dark:text-white">เปิดลิงก์ยืนยันอีเมลไม่สำเร็จ</h3>
               <p className="text-xs text-slate-600 dark:text-slate-400">
-                ลิงก์นี้หมดอายุการใช้งานหรือถูกใช้งานไปแล้ว กรุณากดปุ่มเพื่อส่งอีเมลยืนยันใหม่อีกครั้ง
+                ลิงก์นี้อาจถูกใช้ไปแล้ว หรือเปิดคนละเบราว์เซอร์กับตอนสมัคร ถ้าอีเมลยืนยันแล้วให้เข้าสู่ระบบได้เลย ถ้ายังไม่ได้ยืนยันให้ส่งอีเมลยืนยันใหม่
               </p>
+              <Link
+                href="/login"
+                className="inline-flex items-center justify-center gap-1 text-xs font-bold text-blue-600 dark:text-blue-400 hover:underline"
+              >
+                <span>ไปที่หน้าเข้าสู่ระบบ</span>
+                <ArrowRight className="w-3.5 h-3.5" />
+              </Link>
             </div>
 
             {resendSuccess ? (
@@ -133,7 +149,11 @@ export default function VerifyEmailPage() {
                     <input
                       type="email"
                       value={emailInput}
-                      onChange={(e) => setEmailInput(e.target.value)}
+                      onChange={(e) => {
+                        setEmailInput(e.target.value)
+                        setResendError(null)
+                      }}
+                      autoComplete="email"
                       placeholder="อีเมลที่ใช้ลงทะเบียน"
                       aria-label="อีเมลที่ใช้ลงทะเบียน"
                       className="w-full pl-10 pr-4 py-2.5 bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-xl text-xs text-slate-900 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-600 focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500 transition-all"
