@@ -72,6 +72,19 @@ export async function GET(request: NextRequest) {
     return NextResponse.redirect(new URL(failurePathFor(type, next), origin))
   }
 
+  // Implicit-flow e-mail links (app/actions/auth.ts) carry their result in the URL fragment,
+  // which never reaches the server. The browser keeps the fragment across this redirect, and the
+  // target page reads it (features/auth/services/email-link-hash.ts).
+  if (!code && !tokenHash) {
+    const target = next ? safeRedirectPath(next) : ''
+    if (target.startsWith('/verify-email')) {
+      return NextResponse.redirect(new URL('/verify-email?status=link', origin))
+    }
+    if (target.startsWith('/reset-password')) {
+      return NextResponse.redirect(new URL('/reset-password?status=link', origin))
+    }
+  }
+
   try {
     const supabase = await createServerSupabase()
 

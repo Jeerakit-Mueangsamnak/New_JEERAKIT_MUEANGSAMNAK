@@ -9,16 +9,49 @@ import { AuthLayout } from '@/features/auth/components/AuthLayout'
 import { PASSWORD_HINT, PASSWORD_MAX_LENGTH, passwordError } from '@/features/auth/services/account-rules'
 import { useAuth } from '@/features/auth/contexts/AuthContext'
 import { createClient } from '@/lib/supabase/client'
+import { clearUrlHash, parseEmailLinkHash, type EmailLinkHash } from '@/features/auth/services/email-link-hash'
 
 export default function ResetPasswordPage() {
-  // Recovery session is created by /auth/callback from the email link
+  // Recovery session: from /auth/callback (PKCE / token_hash links), or from the URL fragment
+  // of an implicit-flow link (opens in any browser / the Gmail app), applied below.
   const { session, loading: authLoading } = useAuth()
   const [linkInvalid, setLinkInvalid] = useState(false)
+  const [linkChecking, setLinkChecking] = useState(false)
+  const [linkSession, setLinkSession] = useState(false)
   const submittingRef = useRef(false)
+  // Read once: the fragment is cleared right away, and dev Strict Mode runs the effect twice
+  const linkHashRef = useRef<EmailLinkHash | null>(null)
+  const sessionAppliedRef = useRef(false)
 
   useEffect(() => {
     const status = new URLSearchParams(window.location.search).get('status')
-    if (status === 'invalid-link') setLinkInvalid(true)
+    if (status === 'invalid-link') {
+      setLinkInvalid(true)
+      return
+    }
+    if (!linkHashRef.current) linkHashRef.current = parseEmailLinkHash(window.location.hash)
+    const linkHash = linkHashRef.current
+    clearUrlHash()
+    if (linkHash.kind === 'error' || (status === 'link' && linkHash.kind === 'none')) {
+      setLinkInvalid(true)
+      return
+    }
+    if (linkHash.kind !== 'session') return
+    if (linkHash.type !== 'recovery') {
+      setLinkInvalid(true)
+      return
+    }
+    if (sessionAppliedRef.current) return
+    sessionAppliedRef.current = true
+    setLinkChecking(true)
+    createClient()
+      .auth.setSession({ access_token: linkHash.accessToken, refresh_token: linkHash.refreshToken })
+      .then(({ error: sessionError }) => {
+        if (sessionError) setLinkInvalid(true)
+        else setLinkSession(true)
+      })
+      .catch(() => setLinkInvalid(true))
+      .finally(() => setLinkChecking(false))
   }, [])
 
   const [password, setPassword] = useState('')
@@ -69,7 +102,7 @@ export default function ResetPasswordPage() {
     }
   }
 
-  const noRecoverySession = !isSuccess && (linkInvalid || (!authLoading && !session))
+  const noRecoverySession = !isSuccess && (linkInvalid || (!authLoading && !linkChecking && !linkSession && !session))
 
   return (
     <AuthLayout>
@@ -109,7 +142,7 @@ export default function ResetPasswordPage() {
               <ArrowRight className="w-4 h-4" />
             </Link>
           </div>
-        ) : authLoading && !linkInvalid ? (
+        ) : (authLoading || linkChecking) && !linkInvalid ? (
           <div className="text-center py-6 text-xs text-slate-600 dark:text-slate-400">
             กำลังตรวจสอบลิงก์รีเซ็ตรหัสผ่าน...
           </div>

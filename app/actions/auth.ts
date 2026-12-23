@@ -2,7 +2,8 @@
 
 import { createClient as createServerSupabase } from '@/lib/supabase/server'
 import { createAdminClient, validateSupabaseAdminConfig } from '@/lib/supabase/admin'
-import { getSupabasePublicKey } from '@/lib/supabase/env'
+import { getSupabasePublicKey, getSupabaseUrl } from '@/lib/supabase/env'
+import { createClient as createSupabaseJsClient } from '@supabase/supabase-js'
 import { SYSTEM_SETUP_ERROR, WRONG_CREDENTIALS, normalizeUsername, resolveUsernameToEmail } from '@/lib/supabase/username-auth'
 import { cleanUsernameInput, passwordError, usernameError } from '@/features/auth/services/account-rules'
 import { cleanEmailInput, emailFormatError } from '@/features/auth/services/email-format'
@@ -13,6 +14,19 @@ import { loginThrottleKeys, loginWaitMessage, loginWaitSeconds, recordLoginAttem
 const SUPABASE_WEAK_PASSWORD = 'ระบบยืนยันตัวตนไม่รับรหัสผ่านนี้ กรุณาติดต่อเจ้าของร้าน'
 /** Supabase's e-mail sending limit was hit. Same text whether or not the address has an account. */
 const EMAIL_RATE_LIMITED = 'ส่งอีเมลบ่อยเกินไป กรุณารอประมาณ 1 ชั่วโมงแล้วลองใหม่'
+
+/**
+ * Client used only to ask Supabase to send an e-mail link (sign-up confirmation, resend,
+ * password reset). Implicit flow: the link returns with the result in the URL fragment, so it
+ * works in any browser / device / the Gmail app. The cookie (PKCE) client ties the link to the
+ * browser that asked for it, which broke links opened from the Gmail app (2026-12-24).
+ * No session is kept here; links stay single use with Supabase's expiry.
+ */
+function createEmailLinkClient() {
+  return createSupabaseJsClient(getSupabaseUrl(), getSupabasePublicKey(), {
+    auth: { flowType: 'implicit', persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
+  })
+}
 
 /** An unknown user name answers after about the same time as a wrong password, so timing does not tell them apart. */
 const unknownUserDelay = () => new Promise((resolve) => setTimeout(resolve, 250 + Math.floor(Math.random() * 250)))
@@ -271,8 +285,7 @@ export async function registerUser(formData: {
 
     // Call Supabase Auth signUp
     const siteUrl = await getSiteUrl()
-    const serverClient = await createServerSupabase()
-    const { data: signUpData, error: signUpError } = await serverClient.auth.signUp({
+    const { data: signUpData, error: signUpError } = await createEmailLinkClient().auth.signUp({
       email: cleanEmail,
       password: password,
       options: {
@@ -346,10 +359,9 @@ export async function resetPasswordForEmail(email: string): Promise<AuthActionRe
       return { success: false, error: formatError }
     }
 
-    const serverClient = await createServerSupabase()
     const siteUrl = await getSiteUrl()
 
-    const { error } = await serverClient.auth.resetPasswordForEmail(cleanEmailInput(email), {
+    const { error } = await createEmailLinkClient().auth.resetPasswordForEmail(cleanEmailInput(email), {
       redirectTo: `${siteUrl}/auth/callback?next=/reset-password`,
     })
 
@@ -368,6 +380,39 @@ export async function resetPasswordForEmail(email: string): Promise<AuthActionRe
   } catch (err: unknown) {
     console.error('Reset password exception:', err)
     return { success: false, error: 'เกิดข้อผิดพลาดไม่ทราบสาเหตุ' }
+  }
+}
+
+/**
+ * Resend the sign-up confirmation e-mail (verify-email page). Same answer whether or not the
+ * address has an account, so it does not tell anyone which addresses are registered.
+ */
+export async function resendSignupEmail(email: string): Promise<AuthActionResult> {
+  try {
+    const formatError = emailFormatError(email)
+    if (formatError) {
+      return { success: false, error: formatError }
+    }
+    const siteUrl = await getSiteUrl()
+    const { error } = await createEmailLinkClient().auth.resend({
+      type: 'signup',
+      email: cleanEmailInput(email),
+      options: { emailRedirectTo: `${siteUrl}/auth/callback?next=/verify-email` },
+    })
+    if (error) {
+      console.error('Resend signup email error:', error.code || error.message)
+      if (error.code === 'over_email_send_rate_limit' || error.status === 429) {
+        return { success: false, error: EMAIL_RATE_LIMITED }
+      }
+      if (error.code === 'validation_failed' || error.code === 'email_address_invalid') {
+        return { success: false, error: 'รูปแบบอีเมลไม่ถูกต้อง เช่น name@gmail.com' }
+      }
+      return { success: false, error: 'ไม่สามารถส่งอีเมลยืนยันได้ กรุณาลองใหม่อีกครั้ง' }
+    }
+    return { success: true }
+  } catch (err: unknown) {
+    console.error('Resend signup email exception:', err)
+    return { success: false, error: 'เกิดข้อผิดพลาดในการเชื่อมต่อระบบ' }
   }
 }
 

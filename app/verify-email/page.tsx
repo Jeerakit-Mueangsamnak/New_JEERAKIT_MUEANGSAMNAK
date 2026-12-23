@@ -1,19 +1,22 @@
 'use client'
 import { COMMAND_BUTTON_SIZE_CLASSES } from '@/components/common/ActionButton'
 
-import React, { useState, useEffect, useMemo } from 'react'
+import React, { useState, useEffect, useMemo, useRef } from 'react'
 import Link from 'next/link'
 import { CheckCircle2, Clock, RefreshCw, ArrowRight, Mail } from 'lucide-react'
 import { createClient } from '@/lib/supabase/client'
 import { AuthLayout } from '@/features/auth/components/AuthLayout'
-import { cleanEmailInput, emailFormatError } from '@/features/auth/services/email-format'
+import { emailFormatError } from '@/features/auth/services/email-format'
+import { clearUrlHash, parseEmailLinkHash, type EmailLinkHash } from '@/features/auth/services/email-link-hash'
+import { resendSignupEmail } from '@/app/actions/auth'
 
 type VerifyState = 'CHECKING' | 'VERIFIED' | 'EXPIRED'
 
 /**
  * Landing page after the confirmation email link.
- * /auth/callback exchanges the link for a real Supabase session and redirects here with
- * ?status=verified (success) or ?status=invalid-link (expired / already used / other device).
+ * /auth/callback redirects here with ?status=verified (success), ?status=invalid-link (expired /
+ * already used), or ?status=link with the result in the URL fragment (implicit-flow links,
+ * which work in any browser / the Gmail app: features/auth/services/email-link-hash.ts).
  */
 export default function VerifyEmailPage() {
   const [status, setStatus] = useState<VerifyState>('CHECKING')
@@ -24,10 +27,27 @@ export default function VerifyEmailPage() {
   const [emailInput, setEmailInput] = useState('')
 
   const supabase = useMemo(() => createClient(), [])
+  // Read once: the fragment is cleared right away, and dev Strict Mode runs the effect twice
+  const linkHashRef = useRef<EmailLinkHash | null>(null)
 
   useEffect(() => {
     async function checkStatus() {
       const callbackStatus = new URLSearchParams(window.location.search).get('status')
+      if (!linkHashRef.current) linkHashRef.current = parseEmailLinkHash(window.location.hash)
+      const linkHash = linkHashRef.current
+      clearUrlHash()
+      // Supabase confirms the address before it redirects. The token is only used to check that
+      // (new members wait for approval), nobody is signed in by this page.
+      if (linkHash.kind === 'session') {
+        const { data: linked } = await supabase.auth.getUser(linkHash.accessToken)
+        setStatus(linked.user?.email_confirmed_at ? 'VERIFIED' : 'EXPIRED')
+        return
+      }
+      if (linkHash.kind === 'error' || callbackStatus === 'link') {
+        setStatus('EXPIRED')
+        return
+      }
+
       const { data: { user } } = await supabase.auth.getUser()
 
       if (user) {
@@ -50,23 +70,13 @@ export default function VerifyEmailPage() {
       setResendError(formatError)
       return
     }
-    const email = cleanEmailInput(userEmail || emailInput)
     setIsResending(true)
     setResendError(null)
     try {
-      const { error } = await supabase.auth.resend({
-        type: 'signup',
-        email,
-        options: { emailRedirectTo: `${window.location.origin}/auth/callback?next=/verify-email` },
-      })
-      if (error) {
-        setResendError(
-          error.status === 429
-            ? 'ส่งอีเมลบ่อยเกินไป กรุณารอสักครู่แล้วลองใหม่'
-            : error.code === 'validation_failed' || error.code === 'email_address_invalid'
-              ? 'รูปแบบอีเมลไม่ถูกต้อง เช่น name@gmail.com'
-              : 'ไม่สามารถส่งอีเมลยืนยันได้ กรุณาลองใหม่อีกครั้ง'
-        )
+      // Sent from the server with an implicit-flow link, so it opens in any browser / the Gmail app
+      const result = await resendSignupEmail(userEmail || emailInput)
+      if (!result.success) {
+        setResendError(result.error || 'ไม่สามารถส่งอีเมลยืนยันได้ กรุณาลองใหม่อีกครั้ง')
         return
       }
       setResendSuccess(true)

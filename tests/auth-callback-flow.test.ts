@@ -78,6 +78,14 @@ describe('Auth callback (/auth/callback)', () => {
     expect(await callback('')).toBe('/login?reason=invalid-link')
   })
 
+  it('implicit-flow e-mail links (result in the URL fragment) go to the page that reads it', async () => {
+    expect(await callback('?next=/verify-email')).toBe('/verify-email?status=link')
+    expect(await callback('?next=/reset-password')).toBe('/reset-password?status=link')
+    expect(await callback('?next=//evil.example.com')).toBe('/login?reason=invalid-link')
+    expect(exchangeCodeForSession).not.toHaveBeenCalled()
+    expect(verifyOtp).not.toHaveBeenCalled()
+  })
+
   it('blocks open redirects via next', async () => {
     expect(await callback('?code=abc&next=//evil.example.com')).toBe('/pos')
     expect(await callback('?code=abc&next=https://evil.example.com')).toBe('/pos')
