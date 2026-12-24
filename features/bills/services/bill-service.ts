@@ -237,6 +237,18 @@ export async function issueBillReceipt(input: BillReceiptIssueInput): Promise<{ 
   return { document: mapBillReceiptRow(result.document), bill: billId ? await refreshAfterChange(billId) : null }
 }
 
+/**
+ * ใบเสร็จรับเงินมัดจำ of money already received (owner 2026-12-24): the deposit part of one payment gets its own
+ * numbered document; no money is taken. Printing it again returns the same document.
+ */
+export async function issueDepositReceiptFromPayment(allocationId: string, snapshot: BillReceiptSnapshot): Promise<BillReceiptDocument> {
+  const result = await rpc<{ document: Parameters<typeof mapBillReceiptRow>[0] }>('bill_receipt_issue_from_payment', {
+    p_allocation_id: allocationId,
+    p_snapshot: snapshot,
+  })
+  return mapBillReceiptRow(result.document)
+}
+
 /** ยกเลิกใบเสร็จ: the document's money is undone with it (bill_receipt_void); a reason is required. */
 export async function voidBillReceipt(doc: Pick<BillReceiptDocument, 'id' | 'billId'>, reason: string): Promise<FullBill | null> {
   await rpc('bill_receipt_void', { p_document_id: doc.id, p_reason: reason, p_pin_token: null })

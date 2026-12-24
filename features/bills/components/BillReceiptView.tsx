@@ -43,6 +43,7 @@ import { fetchQuotationNo } from '@/features/bills/api/bill-repository'
 import { issueBillReceipt, type BillLineInput } from '@/features/bills/services/bill-service'
 import {
   RECEIPT_KIND_FORM,
+  billReceiptSnapshot,
   paymentReceiptLine,
   receiptPrintOf,
   type BillReceiptKind,
@@ -217,31 +218,22 @@ export function BillReceiptView({ bill, onClose, onSaved }: BillReceiptViewProps
   }
 
   // ─── what the paper shows ─────────────────────────────────────────────────
-  const goodsLines: BillReceiptLine[] = isNew
-    ? lines.map((l) => ({ name: l.name, quantity: l.quantity, unit: l.unit }))
-    : (bill?.items || []).map((i) => ({ name: i.productName, quantity: Number(i.quantity) || 0, unit: i.unit || '' }))
+  const goodsLines: BillReceiptLine[] = bill
+    ? billReceiptSnapshot(bill).lines
+    : lines.map((l) => ({ name: l.name, quantity: l.quantity, unit: l.unit }))
 
   const snapshot = (): BillReceiptSnapshot => {
-    const base = isNew
-      ? {
-          customerName: customer?.customerName || '',
-          customerAddress: customer ? composeAddress(customer) || undefined : undefined,
-          customerPhone: customer?.phone || undefined,
-          customerTaxId: customer?.taxId || undefined,
-          returnDate: lines.some((l) => l.rentalType !== 'SALE') ? returnDate : undefined,
-        }
-      : {
-          customerName: bill!.customerName,
-          customerAddress: bill!.customerAddress || undefined,
-          customerPhone: bill!.customerPhone || undefined,
-          customerTaxId: bill!.customerTaxId || undefined,
-          siteName: bill!.siteName || undefined,
-          referenceNo: referenceNo || bill!.billNo,
-          returnDate: bill!.scheduledReturnDate ? bill!.scheduledReturnDate.slice(0, 10) : undefined,
-        }
+    if (bill) {
+      const paper = billReceiptSnapshot(bill, referenceNo)
+      return kind === 'PAYMENT' ? { ...paper, lines: [paymentReceiptLine(bill.billNo, owed, amount)] } : paper
+    }
     return {
-      ...base,
-      lines: kind === 'PAYMENT' && bill ? [paymentReceiptLine(bill.billNo, owed, amount)] : goodsLines,
+      customerName: customer?.customerName || '',
+      customerAddress: customer ? composeAddress(customer) || undefined : undefined,
+      customerPhone: customer?.phone || undefined,
+      customerTaxId: customer?.taxId || undefined,
+      returnDate: lines.some((l) => l.rentalType !== 'SALE') ? returnDate : undefined,
+      lines: goodsLines,
     }
   }
 

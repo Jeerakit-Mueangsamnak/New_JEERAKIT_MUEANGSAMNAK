@@ -11,6 +11,8 @@ import { CheckCircle2, Printer, X } from 'lucide-react'
 export interface PrintFormChoice {
   name: string
   pages: string[]
+  /** A form whose pages are made only when it is printed (e.g. a document that gets its number then). */
+  prepare?: () => Promise<string[]>
 }
 
 export interface PostSavePrintModalProps {
@@ -50,7 +52,9 @@ export function PostSavePrintModal({
   onClose,
 }: PostSavePrintModalProps) {
   const { showToast } = useToast()
-  const printable = forms.filter((f) => f.pages.length > 0)
+  const canPrint = (f: PrintFormChoice) => f.pages.length > 0 || Boolean(f.prepare)
+  const printable = forms.filter(canPrint)
+  const [preparing, setPreparing] = useState(false)
   const [selected, setSelected] = useState<string[]>([])
   const formKey = printable.map((f) => f.name).join('|')
   const defaultKey = defaultSelected.join('|')
@@ -69,8 +73,22 @@ export function PostSavePrintModal({
   // Printed through the central print like ตั้งค่า › เทมเพลต › คลังแบบฟอร์ม: on the iPad Home Screen icon it shows
   // "กำลังเตรียมเอกสาร..." then the share sheet, with the pages on the shop form exactly as printed
   // (owner 2026-11-20: pictures made ahead here missed the form page and came out wrong).
-  const print = () => {
-    const pages = printable.filter((f) => selected.includes(f.name)).flatMap((f) => f.pages)
+  const print = async () => {
+    const chosen = printable.filter((f) => selected.includes(f.name))
+    let pages: string[]
+    if (chosen.some((f) => f.prepare)) {
+      setPreparing(true)
+      try {
+        pages = (await Promise.all(chosen.map((f) => (f.prepare ? f.prepare() : Promise.resolve(f.pages))))).flat()
+      } catch (err: unknown) {
+        showToast('เตรียมเอกสารไม่สำเร็จ', err instanceof Error ? err.message : 'กรุณาลองใหม่', 'ERROR')
+        return
+      } finally {
+        setPreparing(false)
+      }
+    } else {
+      pages = chosen.flatMap((f) => f.pages)
+    }
     if (!printFormPages(pages, printTitle)) {
       showToast('ไม่มีข้อมูลสำหรับพิมพ์', '', 'INFO')
       return
@@ -116,7 +134,7 @@ export function PostSavePrintModal({
             </div>
             <div role="list" aria-label="แบบฟอร์มที่จะพิมพ์" className="divide-y divide-slate-100 dark:divide-slate-700/60 max-h-[50vh] overflow-y-auto pr-1">
               {forms.map((f) => {
-                const can = f.pages.length > 0
+                const can = canPrint(f)
                 return (
                   <label
                     key={f.name}
@@ -155,8 +173,8 @@ export function PostSavePrintModal({
 
           <button
             type="button"
-            onClick={print}
-            disabled={loading || selected.length === 0}
+            onClick={() => void print()}
+            disabled={loading || preparing || selected.length === 0}
             className={`${COMMAND_BUTTON_SIZE_CLASSES} w-full bg-emerald-700 hover:bg-emerald-800 active:scale-[0.99] text-white shadow-lg shadow-emerald-600/25 transition-all flex items-center justify-center cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed`}
           >
             <Printer className="w-4 h-4" />

@@ -16,6 +16,7 @@ import { useToast } from '@/components/common/Toast'
 import { FullBill, loadBills as fetchBills, fetchBillsFromSupabase, fetchClosedBills } from '@/features/bills/services/bill-storage'
 import { cancelOrVoidBill, quickCloseBill } from '@/features/bills/services/bill-service'
 import { formatBaht } from '@/features/bills/utils/bill-workspace'
+import { depositReceiptChoices } from '@/features/bills/utils/deposit-receipt-choices'
 import { useDataActions } from '@/components/common/useDataActions'
 import {
   getBillListReturnDate,
@@ -257,10 +258,14 @@ export default function BillsPage() {
       .then((templates) => {
         const data = fullBillToTemplateData(bill)
         // ใบรับคืน / ใบชำระค่าปรับ belong to a return (printed from จัดการบิล or the bill's documents)
-        const forms = billPrintForms(templates, [RETURN_FORM_NAME, FINE_FORM_NAME]).map((t) => ({
-          name: t.name.trim(),
-          pages: renderBillFormPagesHtml(data, systemSettings.business || {}, t),
-        }))
+        const forms = [
+          ...billPrintForms(templates, [RETURN_FORM_NAME, FINE_FORM_NAME]).map((t) => ({
+            name: t.name.trim(),
+            pages: renderBillFormPagesHtml(data, systemSettings.business || {}, t),
+          })),
+          // ใบเสร็จรับเงินมัดจำ of the deposit already received (owner 2026-12-24): numbered when printed
+          ...depositReceiptChoices(bill, templates, systemSettings.business || {}),
+        ]
         setPrinting((prev) => (prev?.bill.id === bill.id ? { bill, forms } : prev))
       })
       .catch((err: unknown) => {

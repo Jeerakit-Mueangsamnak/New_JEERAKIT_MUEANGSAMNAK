@@ -146,7 +146,10 @@ export function BillDocumentsTab({ bill, onBillChanged }: { bill: FullBill; onBi
     if (voiding) return
     const reason = await askText({
       title: `ยกเลิก ${RECEIPT_KIND_FORM[doc.kind]} ${doc.docNo}`,
-      message: `เงิน ${formatBaht(doc.amount)} บาท ของใบเสร็จนี้จะถูกยกเลิกออกจากบิล`,
+      // A receipt printed for money already received voids its paper only (owner 2026-12-24)
+      message: doc.fromPayment
+        ? 'ยกเลิกเฉพาะใบเสร็จนี้ ยอดเงินที่รับไว้ในบิลไม่เปลี่ยน'
+        : `เงิน ${formatBaht(doc.amount)} บาท ของใบเสร็จนี้จะถูกยกเลิกออกจากบิล`,
       placeholder: 'กรุณาระบุเหตุผลในการยกเลิก (บังคับกรอก)',
       required: true,
       confirmLabel: 'ยืนยัน',

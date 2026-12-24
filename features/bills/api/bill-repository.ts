@@ -651,10 +651,13 @@ interface BillReceiptRow {
   status: 'ACTIVE' | 'VOIDED'
   void_reason: string | null
   created_at: string
+  allocation_id?: string | null
+  /** Absent on a database without migration 20261224003318. */
+  from_payment?: boolean | null
 }
 
-const BILL_RECEIPT_COLUMNS =
-  'id, doc_no, kind, bill_id, amount, deposit_raised, tenders, document_date, received_on, signature, snapshot, status, void_reason, created_at'
+// Every column: from_payment comes with migration 20261224003318 and is simply absent before it.
+const BILL_RECEIPT_COLUMNS = '*'
 
 export function mapBillReceiptRow(r: BillReceiptRow): BillReceiptDocument {
   return {
@@ -672,6 +675,8 @@ export function mapBillReceiptRow(r: BillReceiptRow): BillReceiptDocument {
     status: r.status,
     voidReason: r.void_reason || undefined,
     createdAt: r.created_at,
+    allocationId: r.allocation_id || undefined,
+    fromPayment: r.from_payment === true,
   }
 }
 

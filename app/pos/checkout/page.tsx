@@ -29,6 +29,8 @@ import {
   customerContactPhones,
 } from '@/features/pos/services/cart-storage'
 import { issueBill, deliverBill, type BillDraftInput, type BillLineInput } from '@/features/bills/services/bill-service'
+import { depositReceiptChoices } from '@/features/bills/utils/deposit-receipt-choices'
+import type { FullBill } from '@/lib/types/rental-return'
 import { isPinCancelled } from '@/lib/db/pin-confirm'
 import { calculateBillTotals } from '@/lib/calculation-service'
 import { useSystemSettings } from '@/lib/contexts/SystemSettingsContext'
@@ -199,6 +201,8 @@ export default function CheckoutPage() {
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false)
   // What was saved, frozen before the cart is cleared, so "พิมพ์" prints the real bill
   const [savedPrintData, setSavedPrintData] = useState<BillTemplateData | null>(null)
+  // The bill as the server saved it: its payments say how much went into the deposit (ใบเสร็จรับเงินมัดจำ)
+  const [savedBill, setSavedBill] = useState<FullBill | null>(null)
 
   // Print window after ออกบิล: the title stays; the shop's bill forms are listed to tick (owner 2026-11-12)
   const [postSavePrintModal, setPostSavePrintModal] = useState<{ isOpen: boolean; title: string }>({ isOpen: false, title: '' })
@@ -258,12 +262,16 @@ export default function CheckoutPage() {
   const printChoices = useMemo(
     () =>
       postSavePrintModal.isOpen && savedPrintData && library
-        ? billPrintForms(library.templates, [RETURN_FORM_NAME, FINE_FORM_NAME]).map((t) => ({
-            name: t.name.trim(),
-            pages: renderBillFormPagesHtml(savedPrintData, settings.business, t),
-          }))
+        ? [
+            ...billPrintForms(library.templates, [RETURN_FORM_NAME, FINE_FORM_NAME]).map((t) => ({
+              name: t.name.trim(),
+              pages: renderBillFormPagesHtml(savedPrintData, settings.business, t),
+            })),
+            // ใบเสร็จรับเงินมัดจำ of the deposit just received (owner 2026-12-24): numbered only if it is printed
+            ...depositReceiptChoices(savedBill, library.templates, settings.business || {}),
+          ]
         : [],
-    [postSavePrintModal.isOpen, savedPrintData, library, settings.business]
+    [postSavePrintModal.isOpen, savedPrintData, savedBill, library, settings.business]
   )
   const leaveAfterSave = () => {
     clearCart()
@@ -424,6 +432,7 @@ export default function CheckoutPage() {
 
       const billNo = confirmed?.billNo || ''
       const savedTotal = confirmed?.grandTotal ?? grandTotal
+      setSavedBill(confirmed)
       setSavedPrintData({
         ...billData,
         billNo,

@@ -6,6 +6,7 @@
  */
 import { DEPOSIT_RECEIPT_FORM_NAME, RECEIPT_FORM_NAME, type BillReceiptPrint } from '@/features/documents/utils/transaction-print'
 import type { BillTemplateData } from '@/features/documents/utils/rental-bill-print'
+import type { FullBill } from '@/lib/types/rental-return'
 
 export type BillReceiptKind = 'DEPOSIT' | 'PAYMENT'
 
@@ -52,9 +53,32 @@ export interface BillReceiptDocument {
   status: 'ACTIVE' | 'VOIDED'
   voidReason?: string
   createdAt: string
+  /** The payment the document's money belongs to. */
+  allocationId?: string
+  /** ใบเสร็จรับเงินมัดจำ printed for money already received (owner 2026-12-24): it has no money of its own. */
+  fromPayment: boolean
 }
 
 const baht = (n: number) => n.toLocaleString('th-TH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+
+/** The paper of a receipt of a bill that exists: its customer and its goods (no money per line). */
+export function billReceiptSnapshot(bill: FullBill, referenceNo?: string): BillReceiptSnapshot {
+  return {
+    customerName: bill.customerName,
+    customerAddress: bill.customerAddress || undefined,
+    customerPhone: bill.customerPhone || undefined,
+    customerTaxId: bill.customerTaxId || undefined,
+    siteName: bill.siteName || undefined,
+    referenceNo: referenceNo || bill.billNo,
+    returnDate: bill.scheduledReturnDate ? bill.scheduledReturnDate.slice(0, 10) : undefined,
+    lines: bill.items.map((i) => ({ name: i.productName, quantity: Number(i.quantity) || 0, unit: i.unit || '' })),
+  }
+}
+
+/** The bill's payments that put money into the deposit and are still live (each may get a ใบเสร็จรับเงินมัดจำ). */
+export function depositPaymentsOf(bill: FullBill): NonNullable<FullBill['paymentAllocations']> {
+  return (bill.paymentAllocations || []).filter((a) => !a.voided && a.deposit > 0)
+}
 
 /** The one line of a part payment: the bill it pays and what is left after it. */
 export function paymentReceiptLine(billNo: string, owedBefore: number, amount: number): BillReceiptLine {
