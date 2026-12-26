@@ -317,39 +317,11 @@ body.non-pos-route input[type="date"]::-webkit-inner-spin-button {
   /* A shop form page (bill, receipt, return, fine, quotation) is drawn exactly 297mm tall. iPad (every
      browser there prints like Safari) rounds the paper a fraction smaller, so the last fraction of a
      millimetre went onto a second, blank page (owner 2026-11-12). Each page is kept 1mm under A4; the
-     form's own bottom margin is 5mm of blank paper, so nothing printed is cut. */
+     form keeps 10mm of blank paper at the bottom (lib/print/paper-margin.ts), so nothing printed is cut.
+     iPad / iPhone print shop forms by their own rules, set with the page margin in lib/print/print-service.ts. */
   .print-form-page {
     height: 296mm !important;
     overflow: hidden !important;
-  }
-
-  /* iPad / iPhone only (-webkit-touch-callout exists only there): the print keeps the printer's own
-     margins instead of printing to the paper's edge and does not shrink the page, so a full A4 sheet
-     ran off the right and bottom (owner 2026-11-12), and cutting the sheet's margins off left the form
-     against the left and top of the paper (owner 2026-11-20). Every shop form now prints like on a PC:
-     1cm paper on the left and right, the same paper above and below, at 100% (never stretched).
-     printDocuments gives the page 10mm margins here; only the drawing is printed (the sheet's own blank
-     margins and the page's p-8 are dropped) and it is centred on the page: the drawing is 190mm wide
-     (setFormSideMargins), so it fills the width exactly. Each page is kept 1mm under the 277mm the
-     margins leave (half above, half below), so nothing goes onto a second, blank page. PCs print the full sheet as before. */
-  @supports (-webkit-touch-callout: none) {
-    .print-form-page {
-      width: 100% !important;
-      height: 276mm !important;
-      margin-top: 0.5mm !important;
-      padding: 0 !important;
-      display: flex !important;
-      align-items: center !important;
-      justify-content: center !important;
-    }
-    .print-form-page > .template-document > div:first-child {
-      width: auto !important;
-      height: auto !important;
-      min-height: 0 !important;
-      max-height: none !important;
-      margin: 0 !important;
-      padding: 0 !important;
-    }
   }
 
   .pos-a4-fit-stage {

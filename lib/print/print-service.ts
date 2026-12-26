@@ -5,6 +5,7 @@
  */
 import { escapeDocumentHtml } from '@/features/documents/utils/document-html'
 import { askTapToPrint, shareDocumentImages } from '@/lib/print/print-share-images'
+import { PAPER_MARGIN, PAPER_MARGIN_MM } from '@/lib/print/paper-margin'
 
 const TARGET_ID = 'central-print-target'
 
@@ -52,7 +53,7 @@ function mountTarget(opts: { orientation?: PrintOrientation; margin?: string }):
 
   const pageStyle = document.createElement('style')
   pageStyle.id = `${TARGET_ID}-page`
-  pageStyle.textContent = `@media print { @page { size: A4 ${opts.orientation ?? 'portrait'}; margin: ${opts.margin ?? '0'}; } }`
+  pageStyle.textContent = `@media print { @page { size: A4 ${opts.orientation ?? 'portrait'}; margin: ${opts.margin ?? '0'}; } }${APPLE_FORM_PAGE_CSS}`
   document.head.appendChild(pageStyle)
 
   const target = document.createElement('div')
@@ -179,7 +180,7 @@ export function printTable(opts: PrintTableOptions): boolean {
       <div class="meta">พิมพ์เมื่อ ${escapeDocumentHtml(printedAt)}${opts.subtitle ? ` · ${escapeDocumentHtml(opts.subtitle)}` : ''} · ${opts.rows.length} รายการ</div>
       <table><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table>
     </div>`,
-    { orientation, margin: '10mm', title: opts.title }
+    { orientation, margin: PAPER_MARGIN, title: opts.title }
   )
   return true
 }
@@ -192,11 +193,20 @@ function documentPagesHtml(pages: string[]): string {
 }
 
 /**
- * The page margin of a shop form on iPad / iPhone: there the print keeps the printer's own margins, so the
- * form is printed inside 10mm margins, centred (globals.css), for 1cm of paper left and right (owner 2026-11-20).
- * PCs print the full sheet to the paper's edge; the sheet itself has the 1cm margins.
+ * Shop forms on iPad / iPhone (-webkit-touch-callout exists only there). The print there keeps the printer's
+ * own margins instead of printing to the paper's edge and does not shrink the page, so a full A4 sheet ran off
+ * the right and bottom (owner 2026-11-12). There only the drawing is printed (the sheet's own margins and the
+ * page's p-8 are dropped), at 100%, on a page with margins 0.5mm under PAPER_MARGIN_MM, in a box 1mm under
+ * what those margins leave (so nothing goes onto a second, blank page) and 0.5mm from their top. The drawing
+ * is exactly 190 × 277mm (setFormPaperMargins), at the top centre of that box: PAPER_MARGIN_MM of paper on all
+ * four sides, as on a PC, where the full sheet prints to the paper's edge with the margins drawn in it.
  */
-const APPLE_FORM_PAGE_MARGIN = '10mm'
+const APPLE_SPARE_MM = 0.5
+const APPLE_FORM_PAGE_MARGIN = `${PAPER_MARGIN_MM - APPLE_SPARE_MM}mm`
+const APPLE_FORM_PAGE_CSS = `@media print { @supports (-webkit-touch-callout: none) {
+  .print-form-page { width: 100% !important; height: ${297 - 2 * PAPER_MARGIN_MM}mm !important; margin-top: ${APPLE_SPARE_MM}mm !important; padding: 0 !important; display: flex !important; align-items: flex-start !important; justify-content: center !important; }
+  .print-form-page > .template-document > div:first-child { width: auto !important; height: auto !important; min-height: 0 !important; max-height: none !important; margin: 0 !important; padding: 0 !important; }
+} }`
 
 /** One A4 page per document (customer forms, bills); `pages` are already-rendered HTML. */
 export function printDocuments(pages: string[], title?: string): boolean {

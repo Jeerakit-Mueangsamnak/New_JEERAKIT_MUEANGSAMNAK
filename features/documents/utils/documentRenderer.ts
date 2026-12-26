@@ -3,6 +3,7 @@ import { BusinessSettings } from '@/lib/types/rental-pos'
 import { escapeDocumentHtml, sanitizeDocumentHtml } from '@/features/documents/utils/document-html'
 import { applyDocumentInk } from '@/features/documents/utils/document-ink'
 import { formatCustomerTaxId } from '@/features/customers/services/customer-display'
+import { PAPER_MARGIN_MM } from '@/lib/print/paper-margin'
 
 export interface BillRenderSnapshot {
   billNo?: string
@@ -353,39 +354,34 @@ function standardizeFormFont(html: string): string {
   return html.replace(/font-family\s*:\s*(?:&quot;[^&]*&quot;|'[^']*'|[^;"'<>}])+/gi, `font-family:${FORM_FONT_FAMILY}`)
 }
 
-/** Left and right paper margin of every form (owner 2026-11-11: 10 mm each side; the forms were drawn with 5 mm). */
-export const FORM_SIDE_MARGIN_MM = 10
 const PX_PER_MM = 96 / 25.4
 
 /**
- * The form's A4 sheet (width 210mm) keeps its drawing; only its margins change. The sheet's left /
- * right padding becomes FORM_SIDE_MARGIN_MM and the drawing inside is scaled to the narrower width
- * (CSS zoom, so it also takes less room). The room the smaller drawing leaves is shared equally above
- * and below (owner 2026-11-11: top and bottom alike). The paper left and right is then made the same as
- * above and below (owner 2026-11-25: all four sides alike, top / bottom decide): the drawing is narrowed
- * about its centre (scaleX); its box stays FORM_SIDE_MARGIN_MM from each side, so iPad printing, which
- * centres that box, gives the same paper. Forms without that sheet are left as they are.
+ * The form's A4 sheet (width 210mm) keeps its drawing; only its margins change: PAPER_MARGIN_MM of paper on
+ * all four sides (owner 2026-12-26; the forms were drawn with 5 mm). The drawing is scaled to the width left
+ * between the side margins (CSS zoom, so it also takes that room), then stretched or pressed in height from
+ * its top (scaleY) to the height left between the top and bottom margins. iPad printing puts that drawing,
+ * without the sheet's margins, at the top centre of a page of the same margins (print-service), so it gives
+ * the same paper. Forms without that sheet are left as they are.
  */
-function setFormSideMargins(html: string): string {
+function setFormPaperMargins(html: string): string {
   const m = /<div style="([^"]*\bwidth:\s*210mm\b[^"]*)">(\s*<div style=")/.exec(html)
   if (!m) return html
   const style = m[1]
-  const left = stylePx(style, 'padding-left')
-  const right = stylePx(style, 'padding-right')
+  const pads = ['padding-left', 'padding-right', 'padding-top', 'padding-bottom'].map((p) => stylePx(style, p))
   const sheet = 210 * PX_PER_MM
-  const inner = sheet - left - right
-  const margin = FORM_SIDE_MARGIN_MM * PX_PER_MM
-  if (!(inner > 0) || (Math.abs(left - margin) < 0.5 && Math.abs(right - margin) < 0.5)) return html
-  const zoom = Math.round(((sheet - 2 * margin) / inner) * 10000) / 10000
-  const side = margin.toFixed(4)
   const sheetHeight = 297 * PX_PER_MM
-  const innerHeight = sheetHeight - stylePx(style, 'padding-top') - stylePx(style, 'padding-bottom')
-  const verticalPx = Math.max(0, (sheetHeight - innerHeight * zoom) / 2)
-  const vertical = verticalPx.toFixed(4)
-  const narrow = Math.round(Math.min(1, (sheet - 2 * verticalPx) / (inner * zoom)) * 100000) / 100000
-  const narrowStyle = narrow < 1 ? `transform:scaleX(${narrow}); ` : ''
-  const sheetStyle = `${style}; padding-left:${side}px; padding-right:${side}px; padding-top:${vertical}px; padding-bottom:${vertical}px`
-  return `${html.slice(0, m.index)}<div style="${sheetStyle}">${m[2]}zoom:${zoom}; ${narrowStyle}${html.slice(m.index + m[0].length)}`
+  const inner = sheet - pads[0] - pads[1]
+  const innerHeight = sheetHeight - pads[2] - pads[3]
+  const margin = PAPER_MARGIN_MM * PX_PER_MM
+  if (!(inner > 0) || !(innerHeight > 0) || pads.every((p) => Math.abs(p - margin) < 0.5)) return html
+  const zoom = Math.round(((sheet - 2 * margin) / inner) * 10000) / 10000
+  const height = Math.round(((sheetHeight - 2 * margin) / (innerHeight * zoom)) * 100000) / 100000
+  const heightStyle = height !== 1 ? `transform-origin:top center; transform:scaleY(${height}); ` : ''
+  const side = margin.toFixed(4)
+  const bottom = Math.max(0, sheetHeight - margin - innerHeight * zoom).toFixed(4)
+  const sheetStyle = `${style}; padding-left:${side}px; padding-right:${side}px; padding-top:${side}px; padding-bottom:${bottom}px`
+  return `${html.slice(0, m.index)}<div style="${sheetStyle}">${m[2]}zoom:${zoom}; ${heightStyle}${html.slice(m.index + m[0].length)}`
 }
 
 /**
@@ -656,7 +652,7 @@ export function renderDocumentTemplate(
   let html = fitTotalsBox(alignLinedBoxes(clearUnderlines(freeFieldHeight(freeItemNumberWidth(
     keepFormTextOnItsLine(
       centreEmptySignatureBrackets(
-        centreShopDetailLines(enlargeBusinessLogo(setFormSideMargins(standardizeFormFont(removeThaiAmountTextParentheses(templateSchema)))))
+        centreShopDetailLines(enlargeBusinessLogo(setFormPaperMargins(standardizeFormFont(removeThaiAmountTextParentheses(templateSchema)))))
       )
     )
   )))))

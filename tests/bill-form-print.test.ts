@@ -17,7 +17,8 @@ import type { DocumentName } from '@/features/documents/api/template-library-rep
 import type { Quotation } from '@/lib/types/rental-pos'
 import type { DocumentTemplate } from '@/lib/types/document'
 import type { BillTemplateData } from '@/features/documents/utils/rental-bill-print'
-import { renderDocumentTemplate, FORM_FONT_FAMILY, FORM_SIDE_MARGIN_MM } from '@/features/documents/utils/documentRenderer'
+import { renderDocumentTemplate, FORM_FONT_FAMILY } from '@/features/documents/utils/documentRenderer'
+import { PAPER_MARGIN_MM } from '@/lib/print/paper-margin'
 
 // A shop form that draws its own 20 item rows, like the JEERAKIT ใบส่งของ/ใบเสร็จรับเงิน.
 const rows = Array.from({ length: 20 }, (_, i) =>
@@ -480,21 +481,20 @@ describe('one standard font on every form (owner 2026-11-11)', () => {
   })
 })
 
-describe('form side margins 10 mm (owner 2026-11-11)', () => {
+describe('form paper margins 10 mm on all four sides (owner 2026-12-26)', () => {
   const sheet = (pad: number) =>
     `<div class="template-document"><div style="position:relative; width:793.688px; height:1122.52px; padding-top:${pad}px; padding-right:${pad}px; padding-bottom:${pad}px; padding-left:${pad}px; width:210mm; height:297mm"><div style="width:755.891px; height:1084.72px">ข้อความ</div></div></div>`
 
-  it('a sheet drawn with 5 mm sides gets 10 mm and its drawing scaled to fit (190 / 200 mm)', () => {
-    expect(FORM_SIDE_MARGIN_MM).toBe(10)
+  it('a sheet drawn with 5 mm sides gets 10 mm on every side: drawing 190 × 277 mm', () => {
+    expect(PAPER_MARGIN_MM).toBe(10)
     const out = renderDocumentTemplate(sheet(18.8976), {}, 'BL-1', '2026-11-11')
-    expect(out).toContain('padding-left:37.7953px; padding-right:37.7953px')
-    // 297 mm − 0.95 × 287 mm, shared equally: 12.18 mm above and below
-    expect(out).toContain('padding-top:46.0157px; padding-bottom:46.0157px')
-    // left and right the same 12.18 mm (owner 2026-11-25): 185.65 mm of the 190 mm box, about its centre
-    expect(out).toMatch(/<div style="zoom:0\.95; transform:scaleX\(0\.97711\); width:755\.891px/)
+    // 10 mm left, right and top; the bottom padding only fills the sheet (297 − 10 − 0.95 × 287 mm)
+    expect(out).toContain('padding-left:37.7953px; padding-right:37.7953px; padding-top:37.7953px; padding-bottom:54.2361px')
+    // 190 / 200 mm wide, then 277 / 272.65 mm tall from its top: 10 mm of paper below
+    expect(out).toMatch(/<div style="zoom:0\.95; transform-origin:top center; transform:scaleY\(1\.01595\); width:755\.891px/)
   })
 
-  it('a sheet already at 10 mm, or a form without an A4 sheet, is left as it is', () => {
+  it('a sheet already at 10 mm on all sides, or a form without an A4 sheet, is left as it is', () => {
     expect(renderDocumentTemplate(sheet(37.7953), {}, 'BL-1', '2026-11-11')).not.toContain('zoom:')
     expect(renderDocumentTemplate('<div style="width:500px"><div style="width:400px">x</div></div>', {}, 'BL-1', '2026-11-11')).not.toContain('zoom:')
   })
