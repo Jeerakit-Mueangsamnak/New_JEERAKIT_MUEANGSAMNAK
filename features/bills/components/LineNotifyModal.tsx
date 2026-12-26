@@ -7,7 +7,7 @@ import {
   TAB_BUTTON_INACTIVE_CLASSES, BUTTON_FUNCTION_COLOURS } from '@/components/common/ActionButton'
 
 import React, { useCallback, useEffect, useState } from 'react'
-import { AlertTriangle, CheckCircle2, Clock, Copy, CreditCard, Image as ImageIcon, Link2, Link2Off, MessageSquare, Send, ShieldAlert, ShieldCheck, Sparkles, WalletCards } from 'lucide-react'
+import { AlertTriangle, CheckCircle2, Clock, Copy, CreditCard, Image as ImageIcon, Link2, Link2Off, MessageSquare, Send, Share2, ShieldAlert, ShieldCheck, Sparkles, WalletCards } from 'lucide-react'
 import { AppModal, AppModalBody, AppModalFooter, AppModalHeader } from '@/components/common/AppModal'
 import { useToast } from '@/components/common/Toast'
 import { useAuth } from '@/features/auth/contexts/AuthContext'
@@ -20,7 +20,7 @@ import { fillLineMessage } from '@/lib/line/message-templates'
 import { A4FitPreview } from '@/features/pos/components/A4FitPreview'
 import { fullBillToTemplateData, loadMainBillForm, MAIN_BILL_FORM_MISSING } from '@/features/documents/utils/rental-bill-print'
 import { formPageHtml, renderBillFormPagesHtml } from '@/features/documents/utils/transaction-print'
-import { documentPagesToJpegs } from '@/lib/print/print-service'
+import { documentPagesToJpegs, shareDocumentPages } from '@/lib/print/print-service'
 import { createClient as createBrowserSupabase } from '@/lib/supabase/client'
 import type { DocumentTemplate } from '@/lib/types/document'
 import type { FullBill } from '@/lib/types/rental-return'
@@ -550,6 +550,12 @@ export function LineNotifyModal({ isOpen, onClose, billData, fullBill }: LineNot
 
       <AppModalFooter>
         <button type="button" onClick={onClose} className={`${COMMAND_BUTTON_SIZE_CLASSES} border ${BUTTON_FUNCTION_COLOURS.cancel}`}>ยกเลิก</button>
+        {mode === 'IMAGE' && (
+        // แชร์ (owner 2026-12-26): the same pictures to the device's share sheet; needs no LINE link
+        <button type="button" onClick={() => shareDocumentPages(imagePages, billData.billNo)} disabled={imagePages.length === 0} className={`${COMMAND_BUTTON_SIZE_CLASSES} border flex items-center disabled:opacity-50 ${BUTTON_FUNCTION_COLOURS.share}`}>
+          <Share2 className="w-4 h-4" />แชร์
+        </button>
+        )}
         {mode !== 'IMAGE' && (
         <button type="button" onClick={() => copyText(copyableText, 'นำไปวางในแชต LINE ของลูกค้าได้เลย')} className={`${COMMAND_BUTTON_SIZE_CLASSES} border flex items-center ${BUTTON_FUNCTION_COLOURS.share}`}>
           <Copy className="w-4 h-4" />คัดลอกไปส่งเอง

@@ -228,6 +228,27 @@ export async function documentPagesToJpegs(pages: string[]): Promise<Blob[]> {
   }
 }
 
+/**
+ * แชร์ in the LINE window (owner 2026-12-26): the pages as PNG pictures, laid out as printing lays them out, handed
+ * to the device's share sheet (LINE, Messenger, save picture, print...). Where files cannot be shared (some
+ * computer browsers) the pictures are shown to right-click and save or copy.
+ */
+export function shareDocumentPages(pages: string[], title?: string): void {
+  if (typeof window === 'undefined' || pages.length === 0) return
+  const box = document.createElement('div')
+  box.style.position = 'fixed'
+  box.style.left = '-10000px'
+  box.style.top = '0'
+  box.style.width = '210mm'
+  box.innerHTML = documentPagesHtml(pages)
+  document.body.appendChild(box)
+  void shareDocumentImages(box, title, () => box.remove(), {
+    ready: 'รูปบิลพร้อมแชร์',
+    button: 'แชร์',
+    pictures: 'คลิกขวาหรือกดค้างที่ภาพ เพื่อบันทึกหรือคัดลอกรูป',
+  })
+}
+
 /** One A4 page per document (customer forms, bills); `pages` are already-rendered HTML. */
 export function printDocuments(pages: string[], title?: string): boolean {
   if (pages.length === 0) return false

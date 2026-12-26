@@ -68,11 +68,11 @@ function openSmallWindow(text: string, onClosed: () => void) {
   return win
 }
 
-function printButton(onTap: () => void): HTMLButtonElement {
+function printButton(onTap: () => void, label = 'พิมพ์'): HTMLButtonElement {
   const button = document.createElement('button')
   button.type = 'button'
   button.className = `${COMMAND_BUTTON_SIZE_CLASSES} w-full bg-emerald-700 hover:bg-emerald-800 active:scale-[0.99] text-white flex items-center justify-center cursor-pointer`
-  button.textContent = 'พิมพ์'
+  button.textContent = label
   button.addEventListener('click', onTap)
   return button
 }
@@ -144,13 +144,30 @@ export async function documentToJpegs(target: HTMLElement): Promise<Blob[]> {
   return out
 }
 
+/** The words of shareDocumentImages' small window: printing (default) or แชร์ (LINE window, owner 2026-12-26). */
+export interface ShareWindowText {
+  /** When the share sheet waits for one more tap. */
+  ready: string
+  /** The button of that tap. */
+  button: string
+  /** Over the pictures when the device cannot share files. */
+  pictures: string
+}
+
+const PRINT_TEXT: ShareWindowText = { ready: 'เอกสารพร้อมพิมพ์', button: 'พิมพ์', pictures: 'กดค้างที่ภาพ แล้วเลือก แชร์ › พิมพ์' }
+
 /**
  * Home Screen web app, a print button without the document picker: shows "กำลังเตรียมเอกสาร...", turns
  * `target` into pictures, then opens the share sheet. When the iPad refuses to open it by itself (the tap
  * is too old by then), a "พิมพ์" button opens it. Without file sharing, the pictures are shown to
  * long-press › แชร์ › พิมพ์. `onDone` runs when it closes.
  */
-export async function shareDocumentImages(target: HTMLElement, title: string | undefined, onDone: () => void): Promise<void> {
+export async function shareDocumentImages(
+  target: HTMLElement,
+  title: string | undefined,
+  onDone: () => void,
+  text: ShareWindowText = PRINT_TEXT
+): Promise<void> {
   const urls: string[] = []
   const win = openSmallWindow('กำลังเตรียมเอกสาร...', () => {
     urls.forEach((u) => URL.revokeObjectURL(u))
@@ -168,7 +185,7 @@ export async function shareDocumentImages(target: HTMLElement, title: string | u
   if (win.closed) return
 
   const showPictures = () => {
-    win.message.textContent = 'กดค้างที่ภาพ แล้วเลือก แชร์ › พิมพ์'
+    win.message.textContent = text.pictures
     win.body.replaceChildren(
       ...files.map((file) => {
         const url = URL.createObjectURL(file)
@@ -197,8 +214,8 @@ export async function shareDocumentImages(target: HTMLElement, title: string | u
       if (isError(error, 'AbortError')) {
         win.close()
       } else if (isError(error, 'NotAllowedError')) {
-        win.message.textContent = 'เอกสารพร้อมพิมพ์'
-        win.body.replaceChildren(printButton(() => { void share() }))
+        win.message.textContent = text.ready
+        win.body.replaceChildren(printButton(() => { void share() }, text.button))
       } else {
         console.error('[print] share sheet failed', error)
         showPictures()
