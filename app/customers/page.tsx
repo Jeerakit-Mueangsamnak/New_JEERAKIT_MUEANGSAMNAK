@@ -12,6 +12,7 @@ import type { FullBill } from '@/lib/types/rental-return'
 import { useSystemSettings } from '@/lib/contexts/SystemSettingsContext'
 import { CustomerLineLinkButton } from '@/features/customers/components/CustomerLineLinkButton'
 import React, { useState, useEffect, useMemo } from 'react'
+import dynamic from 'next/dynamic'
 import { useRouter } from 'next/navigation'
 import {
   Users,
@@ -77,6 +78,8 @@ import { useAutoFitPageSize } from '@/lib/hooks/useAutoFitPageSize'
 // EXTENDED = parent bill whose goods moved to a continuation bill: it holds nothing itself.
 const HOLDING_RENTAL_STATUSES: string[] = ['RENTING', 'PARTIAL_RETURNED']
 
+const BillPreviewOverlay = dynamic(() => import('@/features/bills/components/BillPreviewOverlay').then((m) => m.BillPreviewOverlay), { ssr: false })
+
 export default function CustomersPage() {
   const { showToast } = useToast()
   const createCustomer = useCreateCustomer()
@@ -98,6 +101,14 @@ export default function CustomersPage() {
     printSavedBill(bill, systemSettings.business)
       .then((ok) => ok || showToast('พิมพ์บิลไม่ได้', MAIN_BILL_FORM_MISSING, 'ERROR'))
       .catch((err: unknown) => showToast('พิมพ์บิลไม่ได้', err instanceof Error ? err.message : 'โหลดแบบฟอร์มไม่สำเร็จ', 'ERROR'))
+  }
+  // Double-click a bill of ประวัติการเช่า: the same preview as the bills page (the shop's main bill form).
+  const [previewBill, setPreviewBill] = useState<FullBill | null>(null)
+  const closeBillPreview = React.useCallback(() => setPreviewBill(null), [])
+  const openBillPreview = (e: React.MouseEvent, bill: FullBill | null | undefined) => {
+    if (!bill || (e.target as HTMLElement).closest('button, a, input, select, textarea')) return
+    window.getSelection()?.removeAllRanges()
+    setPreviewBill(bill)
   }
   const [customers, setCustomers] = useState<Customer[]>([])
   const [bills, setBills] = useState<RentalBill[]>([])
@@ -1051,7 +1062,7 @@ export default function CustomersPage() {
                             const paymentPresentation = getBillPaymentPresentation(fullBill ?? b)
 
                             return (
-                              <tr key={b.id} className="hover:bg-slate-50/80 dark:hover:bg-slate-800/40 transition-colors">
+                              <tr key={b.id} onDoubleClick={(e) => openBillPreview(e, fullBill)} className="hover:bg-slate-50/80 dark:hover:bg-slate-800/40 transition-colors cursor-pointer">
                                 <td className="w-[145px] min-w-[145px] max-w-[145px] px-2 py-2.5 whitespace-nowrap overflow-hidden">
                                   <div className="truncate font-bold text-blue-600 dark:text-blue-400 font-mono" title={b.billNo}>
                                     {b.billNo}
@@ -1664,7 +1675,7 @@ export default function CustomersPage() {
         )}
       </AppModal>
 
-
+      {previewBill && <BillPreviewOverlay bill={previewBill} business={systemSettings.business} onClose={closeBillPreview} />}
     </div>
   )
 }
