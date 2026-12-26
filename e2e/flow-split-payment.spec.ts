@@ -27,7 +27,7 @@ async function rentToCheckout(page: Page, tag: string) {
   await form.getByLabel('บ้านเลขที่').fill('7');
   await form.getByRole('button', { name: 'บันทึกข้อมูลลูกค้า' }).click();
   await expect(page.getByRole('heading', { name: 'เพิ่มลูกค้าสำเร็จ' }).first()).toBeVisible();
-  await page.getByRole('button', { name: 'ชำระเงิน' }).click();
+  await page.getByRole('button', { name: 'ถัดไป', exact: true }).click();
   await page.waitForURL('**/pos/checkout');
 }
 

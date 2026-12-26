@@ -177,7 +177,7 @@ describe('P1-B3 picked dates stay on the local day', () => {
       itemType: 'SALE', rentalType: 'SALE', unitPrice: 10, quantity: 1, usageCount: 1, lineTotal: 10,
     }
     render(<SystemSettingsProvider><CartPanel onCheckout={() => {}} items={[item]} /></SystemSettingsProvider>)
-    fireEvent.click(screen.getByRole('button', { name: /ชำระเงิน/ }))
+    fireEvent.click(screen.getByRole('button', { name: /ถัดไป/ }))
     expect(loadActiveCart()).toMatchObject({
       headerRentalDate: '2026-10-07',
       headerReturnDate: '2026-10-07',

@@ -49,7 +49,7 @@ test('ขายสินค้า 3 ชิ้น: ลูกค้าทั่ว
   await add.getByRole('button', { name: 'เพิ่มลงตะกร้า' }).click();
   await page.getByPlaceholder('ค้นหาชื่อ / เบอร์โทร หรือพิมพ์ชื่อลูกค้าทั่วไป...').fill('ลูกค้าหน้าร้าน E2E');
   await page.getByRole('button', { name: /เป็นลูกค้าทั่วไป \(Guest\)/ }).click();
-  await page.getByRole('button', { name: 'ชำระเงิน' }).click();
+  await page.getByRole('button', { name: 'ถัดไป', exact: true }).click();
   await page.waitForURL('**/pos/checkout');
   // A sale-only cart prints as a sale bill to a buyer, not a rental bill.
   await expect(page.getByText('บิลขาย', { exact: true })).toBeVisible();
@@ -75,7 +75,7 @@ test('เช่าแบบค้างชำระ (ยังไม่รับ
   await add.getByRole('button', { name: 'เพิ่มลงตะกร้า' }).click();
   await page.getByPlaceholder('ค้นหาชื่อ / เบอร์โทร หรือพิมพ์ชื่อลูกค้าทั่วไป...').fill('ลูกค้า E2E');
   await page.getByRole('button', { name: /ลูกค้า E2E \d+/ }).first().click();
-  await page.getByRole('button', { name: 'ชำระเงิน' }).click();
+  await page.getByRole('button', { name: 'ถัดไป', exact: true }).click();
   await page.waitForURL('**/pos/checkout');
   await page.getByRole('button', { name: 'ค้างชำระ' }).click();
   await page.getByRole('button', { name: 'ออกบิล' }).click();

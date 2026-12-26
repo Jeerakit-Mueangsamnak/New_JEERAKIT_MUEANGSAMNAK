@@ -63,7 +63,7 @@ test('เช่าสินค้า: ลูกค้าใหม่ + เงิ
   await expect(page.getByRole('heading', { name: 'ไม่สามารถเพิ่มลูกค้าได้' })).toHaveCount(0);
 
   await expect(page.getByText('ยอดสินค้ารวม')).toBeVisible();
-  await page.getByRole('button', { name: 'ชำระเงิน' }).click();
+  await page.getByRole('button', { name: 'ถัดไป', exact: true }).click();
   await page.waitForURL('**/pos/checkout');
   // Never invent values: no address the user did not type, no sample shop or bank account.
   await expect(page.getByText(`ลูกค้า E2E ${stamp}`).first()).toBeVisible();

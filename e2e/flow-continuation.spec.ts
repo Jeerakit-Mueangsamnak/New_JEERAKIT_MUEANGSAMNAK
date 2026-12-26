@@ -28,7 +28,7 @@ test('เช่า 4 ชุด ไม่จ่าย (ค้างชำระ) 
   await form.getByRole('button', { name: 'บันทึกข้อมูลลูกค้า' }).click();
   await expect(page.getByRole('heading', { name: 'เพิ่มลูกค้าสำเร็จ' }).first()).toBeVisible();
 
-  await page.getByRole('button', { name: 'ชำระเงิน' }).click();
+  await page.getByRole('button', { name: 'ถัดไป', exact: true }).click();
   await page.waitForURL('**/pos/checkout');
   await page.getByRole('button', { name: 'ค้างชำระ' }).click();
   await page.getByRole('button', { name: 'ออกบิล' }).click();

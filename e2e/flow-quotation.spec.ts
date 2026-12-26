@@ -57,7 +57,7 @@ test('เปิดบิลจากใบเสนอราคา: จ่าย
   await page.getByRole('button', { name: 'เข้า POS เพื่อเปิดบิล' }).click();
   await page.waitForURL('**/pos?quotationId=*');
   await expect(page.getByText('โหลดใบเสนอราคาสำเร็จ').first()).toBeVisible({ timeout: 20000 });
-  await page.getByRole('button', { name: 'ชำระเงิน' }).click();
+  await page.getByRole('button', { name: 'ถัดไป', exact: true }).click();
   await page.waitForURL('**/pos/checkout');
   await page.getByRole('button', { name: 'เงินสด' }).click();
   await fillCash(page, '1000');

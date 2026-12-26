@@ -38,7 +38,7 @@ test('ปุ่ม ไม่รวม VAT หน้าชำระเงิน: 
   await add.getByRole('button', { name: 'เพิ่มลงตะกร้า' }).click();
   await page.getByPlaceholder('ค้นหาชื่อ / เบอร์โทร หรือพิมพ์ชื่อลูกค้าทั่วไป...').fill('ลูกค้าหน้าร้าน E2E');
   await page.getByRole('button', { name: /เป็นลูกค้าทั่วไป \(Guest\)/ }).click();
-  await page.getByRole('button', { name: 'ชำระเงิน' }).click();
+  await page.getByRole('button', { name: 'ถัดไป', exact: true }).click();
   await page.waitForURL('**/pos/checkout');
 
   const excl = page.getByRole('button', { name: 'ไม่รวม VAT' });
@@ -76,7 +76,7 @@ test('ปุ่ม รวม VAT: VAT อยู่ในราคา ยอด�
   await add.getByRole('button', { name: 'เพิ่มลงตะกร้า' }).click();
   await page.getByPlaceholder('ค้นหาชื่อ / เบอร์โทร หรือพิมพ์ชื่อลูกค้าทั่วไป...').fill('ลูกค้าหน้าร้าน E2E');
   await page.getByRole('button', { name: /เป็นลูกค้าทั่วไป \(Guest\)/ }).click();
-  await page.getByRole('button', { name: 'ชำระเงิน' }).click();
+  await page.getByRole('button', { name: 'ถัดไป', exact: true }).click();
   await page.waitForURL('**/pos/checkout');
 
   const incl = page.getByRole('button', { name: 'รวม VAT', exact: true });
@@ -105,7 +105,7 @@ test('ไม่กดปุ่ม VAT: บิลไม่มี VAT', async ({ p
   await add.getByRole('button', { name: 'เพิ่มลงตะกร้า' }).click();
   await page.getByPlaceholder('ค้นหาชื่อ / เบอร์โทร หรือพิมพ์ชื่อลูกค้าทั่วไป...').fill('ลูกค้าหน้าร้าน E2E');
   await page.getByRole('button', { name: /เป็นลูกค้าทั่วไป \(Guest\)/ }).click();
-  await page.getByRole('button', { name: 'ชำระเงิน' }).click();
+  await page.getByRole('button', { name: 'ถัดไป', exact: true }).click();
   await page.waitForURL('**/pos/checkout');
 
   await expect(page.getByRole('button', { name: 'รวม VAT', exact: true })).toHaveAttribute('aria-pressed', 'false');
@@ -163,7 +163,7 @@ test('ใบเสนอราคา: กด รวม VAT แล้วบัน
   await page.getByRole('button', { name: 'เข้า POS เพื่อเปิดบิล' }).click();
   await page.waitForURL('**/pos?quotationId=*');
   await expect(page.getByText('โหลดใบเสนอราคาสำเร็จ').first()).toBeVisible({ timeout: 20000 });
-  await page.getByRole('button', { name: 'ชำระเงิน' }).click();
+  await page.getByRole('button', { name: 'ถัดไป', exact: true }).click();
   await page.waitForURL('**/pos/checkout');
   await expect(page.getByRole('button', { name: 'รวม VAT', exact: true })).toHaveAttribute('aria-pressed', 'true');
   await expect(page.getByRole('button', { name: 'ไม่รวม VAT' })).toHaveAttribute('aria-pressed', 'false');
@@ -185,7 +185,7 @@ async function rentWithDeposit(page: Page, deposit: number, unpaid = false, part
   await form.getByLabel('บ้านเลขที่').fill('56');
   await form.getByRole('button', { name: 'บันทึกข้อมูลลูกค้า' }).click();
   await expect(page.getByRole('heading', { name: 'เพิ่มลูกค้าสำเร็จ' }).first()).toBeVisible();
-  await page.getByRole('button', { name: 'ชำระเงิน' }).click();
+  await page.getByRole('button', { name: 'ถัดไป', exact: true }).click();
   await page.waitForURL('**/pos/checkout');
   await amountBox(page, 'เงินมัดจำ (บาท)').fill(String(deposit));
   if (partialCash) {
