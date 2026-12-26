@@ -589,7 +589,7 @@ export function CartPanel({
               className="w-full col-span-2 py-2.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 disabled:opacity-50 disabled:cursor-not-allowed text-white font-extrabold text-xs shadow-lg shadow-emerald-500/30 flex items-center justify-center gap-1.5 transition-all cursor-pointer"
             >
               {isQuotationMode && <FileText className="w-4 h-4" />}
-              <span>{isQuotationMode ? 'สรุปใบเสนอราคา' : 'ชำระเงิน'}</span>
+              <span>{isQuotationMode ? 'สรุปใบเสนอราคา' : 'ถัดไป'}</span>
               <ArrowRight className="w-4 h-4" />
             </button>
           </div>
