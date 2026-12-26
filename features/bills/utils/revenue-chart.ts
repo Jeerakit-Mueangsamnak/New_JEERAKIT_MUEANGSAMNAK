@@ -8,6 +8,9 @@ import { THAI_MONTH_SHORT, toLocalDateString } from '@/features/reports/services
 
 export type RevenueUnit = 'day' | 'week' | 'month' | 'year'
 
+/** revenue = the bills issued, per product (กราฟเส้น); paid = the money actually taken, no product (ยอดเงิน, owner 2026-12-26). */
+export type RevenueSource = 'revenue' | 'paid'
+
 /** How many periods the chart shows across its width. */
 export const REVENUE_UNITS: ReadonlyArray<{ id: RevenueUnit; label: string; count: number }> = [
   { id: 'day', label: 'วัน', count: 7 },

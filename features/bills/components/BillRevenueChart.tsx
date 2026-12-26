@@ -17,6 +17,7 @@ import {
   revenueSpan,
   type RevenueRow,
   type RevenueSeries,
+  type RevenueSource,
   type RevenueUnit,
 } from '@/features/bills/utils/revenue-chart'
 import { cachedRevenueRows, fetchRevenueRows } from '@/features/bills/services/revenue-chart-service'
@@ -29,7 +30,8 @@ import { dbErrorMessage } from '@/lib/db/rpc'
  * a time, a flick keeps it stepping and slowing down (no jump of a whole window, no ‹ › buttons). Older periods load before they come into view.
  * Pointing at or tapping a point shows that period's amount. It fills the box it is put in (the page gives it 40%).
  * Tab ยอดเงิน / กราฟเส้น (owner 2026-12-15): ยอดเงิน shows each period as a box with its whole amount, on the same
- * draggable strip.
+ * draggable strip. ยอดเงิน is the money actually taken in each period (owner 2026-12-26: bills_payment_chart, deposits
+ * in, money given back out on its day), one amount per period, header รับชำระ and no product list; กราฟเส้น stays revenue.
  */
 
 const MIN_PLOT_HEIGHT = 80
@@ -65,6 +67,7 @@ export function BillRevenueChart() {
   const [view, setView] = useState<RevenueView>('line')
   /** The line view keeps room on the left for the money axis; the amount view has no axis. */
   const padL = view === 'line' ? PAD.left : 0
+  const source: RevenueSource = view === 'amount' ? 'paid' : 'revenue'
   const [unit, setUnit] = useState<RevenueUnit>('day')
   const count = countOf(unit)
   /** How far back the right edge is, in whole periods (0 = the current period at the right edge). The hand moves a finer
@@ -103,7 +106,7 @@ export function BillRevenueChart() {
   const [chunks, setChunks] = useState<Record<string, RevenueRow[]>>({})
   const [failed, setFailed] = useState<string | null>(null)
   const asked = useRef(new Set<string>())
-  const chunkKey = useCallback((j: number) => `${unit}|${j}`, [unit])
+  const chunkKey = useCallback((j: number) => `${source}|${unit}|${j}`, [source, unit])
   const drawnNewest = Math.max(0, Math.floor(pos) - 1)
   const drawnOldest = Math.ceil(pos) + count
   useEffect(() => {
@@ -117,20 +120,20 @@ export function BillRevenueChart() {
       asked.current.add(key)
       const span = revenueSpan(unit, j * chunk, chunk)
       // read within the last minute: shown at once (and read again only when older)
-      const hit = cachedRevenueRows(unit, span.from, span.to)
+      const hit = cachedRevenueRows(source, unit, span.from, span.to)
       if (hit) setChunks((c) => ({ ...c, [key]: hit.rows }))
       if (hit?.fresh) continue
-      fetchRevenueRows(unit, span.from, span.to)
+      fetchRevenueRows(source, unit, span.from, span.to)
         .then((rows) => setChunks((c) => ({ ...c, [key]: rows })))
         .catch((e: unknown) => {
           asked.current.delete(key)
           setFailed(dbErrorMessage(e instanceof Error ? e.message : String(e)))
         })
     }
-  }, [unit, chunk, count, drawnNewest, drawnOldest, chunkKey, failed])
+  }, [source, unit, chunk, count, drawnNewest, drawnOldest, chunkKey, failed])
   const rows = useMemo(
-    () => Object.entries(chunks).filter(([k]) => k.startsWith(`${unit}|`)).flatMap(([, r]) => r),
-    [chunks, unit]
+    () => Object.entries(chunks).filter(([k]) => k.startsWith(`${source}|${unit}|`)).flatMap(([, r]) => r),
+    [chunks, source, unit]
   )
   let loading = false
   for (let j = Math.floor(drawnNewest / chunk); j <= Math.floor(drawnOldest / chunk); j++) if (!chunks[chunkKey(j)]) loading = true
@@ -238,7 +241,7 @@ export function BillRevenueChart() {
     <section aria-label="กราฟรายได้" className="h-full min-h-0 p-2 flex flex-col gap-1">
       <div className="flex flex-wrap items-center gap-2">
         <div className="min-w-0 flex items-baseline gap-2 mr-auto">
-          <h2 className="text-xs font-bold text-slate-800 dark:text-slate-200">รายได้</h2>
+          <h2 className="text-xs font-bold text-slate-800 dark:text-slate-200">{view === 'amount' ? 'รับชำระ' : 'รายได้'}</h2>
           <span className="text-sm font-black text-emerald-700 dark:text-emerald-400 tabular-nums">฿{formatBaht(shown.total)}</span>
           <span className="text-[11px] font-semibold text-slate-600 dark:text-slate-400 truncate">{shownSpan.rangeLabel}</span>
         </div>
@@ -272,7 +275,7 @@ export function BillRevenueChart() {
         </div>
       </div>
 
-      {hasRevenue && (
+      {hasRevenue && view === 'line' && (
         <ul aria-label="สินค้า" className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[11px] font-semibold text-slate-700 dark:text-slate-300">
           {shown.series.map((s) => (
             <li key={s.key} className="flex items-center gap-1.5 min-w-0">
@@ -363,7 +366,7 @@ export function BillRevenueChart() {
                 className="absolute top-0 bottom-0 flex flex-col items-center justify-center gap-1 px-0.5 border-l border-dashed border-slate-300 dark:border-slate-700"
                 style={{ left: xOf(kOf(i)) - step / 2, width: step }}
               >
-                <span className={`${amountText} font-black tabular-nums leading-none ${periodTotals[i] ? 'text-emerald-700 dark:text-emerald-400' : 'text-slate-400 dark:text-slate-500'}`}>
+                <span className={`${amountText} font-black tabular-nums leading-none ${periodTotals[i] > 0 ? 'text-emerald-700 dark:text-emerald-400' : periodTotals[i] < 0 ? 'text-red-700 dark:text-red-400' : 'text-slate-400 dark:text-slate-500'}`}>
                   ฿{wholeBaht(periodTotals[i])}
                 </span>
                 <span className="text-[10px] font-semibold text-slate-600 dark:text-slate-400 leading-none">{String(p.label)}</span>
@@ -446,7 +449,7 @@ export function BillRevenueChart() {
           </div>
         )}
         {!hasRevenue && !loading && !failed && (
-          <p className="absolute inset-0 flex items-center justify-center text-xs font-semibold text-slate-600 dark:text-slate-400 pointer-events-none">ไม่มีรายได้ในช่วงนี้</p>
+          <p className="absolute inset-0 flex items-center justify-center text-xs font-semibold text-slate-600 dark:text-slate-400 pointer-events-none">{view === 'amount' ? 'ไม่มีการรับชำระในช่วงนี้' : 'ไม่มีรายได้ในช่วงนี้'}</p>
         )}
         {failed && (
           <div role="alert" className="absolute inset-0 flex items-center justify-center gap-2 bg-white/80 dark:bg-slate-800/80">

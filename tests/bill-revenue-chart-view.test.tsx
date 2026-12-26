@@ -78,6 +78,38 @@ describe('BillRevenueChart', () => {
     expect(tip.textContent).toContain('฿1,200.00')
   })
 
+  it('ยอดเงิน shows the money taken each day (owner 2026-12-26): its own read, header รับชำระ, no product list', async () => {
+    const w = revenueWindow('day', 0)
+    m.rpc.mockImplementation(async (name: string) =>
+      name === 'bills_payment_chart'
+        ? [{ b: w.buckets[6].key, p: null, n: null, a: 5764 }, { b: w.buckets[5].key, p: null, n: null, a: -500 }]
+        : [{ b: w.buckets[6].key, p: 'a', n: 'นั่งร้าน', a: 3400 }]
+    )
+    await act(async () => {
+      render(<BillRevenueChart />)
+    })
+    expect(screen.getByRole('heading', { name: 'รายได้' })).toBeTruthy()
+    expect(screen.getByRole('list', { name: 'สินค้า' })).toBeTruthy()
+    await act(async () => {
+      fireEvent.click(screen.getByRole('tab', { name: 'ยอดเงิน' }))
+    })
+    const first = revenueSpan('day', 0, 28)
+    expect(m.rpc).toHaveBeenCalledWith('bills_payment_chart', { p_unit: 'day', p_from: first.from, p_to: first.to })
+    expect(screen.getByRole('heading', { name: 'รับชำระ' })).toBeTruthy()
+    expect(screen.queryByRole('list', { name: 'สินค้า' })).toBeNull()
+    // the period total: 5,764 − 500
+    expect(screen.getByText('฿5,264.00')).toBeTruthy()
+    expect(screen.getByText('฿5,764')).toBeTruthy()
+    expect(screen.getByText('฿-500').className).toContain('text-red-700')
+    expect(screen.queryByText('฿3,400')).toBeNull()
+    // back to กราฟเส้น: revenue as before
+    await act(async () => {
+      fireEvent.click(screen.getByRole('tab', { name: 'กราฟเส้น' }))
+    })
+    expect(screen.getByRole('heading', { name: 'รายได้' })).toBeTruthy()
+    expect(screen.getAllByText('฿3,400.00').length).toBeGreaterThan(0)
+  })
+
   it('every read stays within what the server takes (4000 days), years too; the clip id is a plain id', async () => {
     m.rpc.mockResolvedValue([])
     await act(async () => {
