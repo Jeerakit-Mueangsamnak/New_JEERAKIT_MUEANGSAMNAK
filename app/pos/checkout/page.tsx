@@ -469,13 +469,20 @@ export default function CheckoutPage() {
   // The bill on the left: the shop form picked in ประเภทเอกสาร (else the main bill form).
   let billPreview: React.ReactNode
   if (billForm) {
+    // Every page of the bill (20 items a page), one below the other, as the printer gets them.
+    const rendered = renderBillFormPagesHtml(savedPrintData ?? billData, settings.business, billForm)
+    const billPages = rendered.length > 0 ? rendered : ['']
+    const multiPage = billPages.length > 1
     billPreview = (
-      <A4FitPreview paddingPx={1} className="h-full w-full" align="center">
-        <div
-          className="h-full w-full bg-white p-8 font-sans text-xs text-slate-900"
-          // Pages come from renderDocumentTemplate, which already sanitizes the HTML.
-          dangerouslySetInnerHTML={{ __html: renderBillFormPagesHtml(savedPrintData ?? billData, settings.business, billForm)[0] ?? '' }}
-        />
+      <A4FitPreview paddingPx={1} className="h-full w-full" align="center" multiPage={multiPage}>
+        {billPages.map((html, idx) => (
+          <div
+            key={idx}
+            className={`w-full bg-white p-8 font-sans text-xs text-slate-900 ${multiPage ? 'h-[297mm] overflow-hidden' : 'h-full'}`}
+            // Pages come from renderDocumentTemplate, which already sanitizes the HTML.
+            dangerouslySetInnerHTML={{ __html: html }}
+          />
+        ))}
       </A4FitPreview>
     )
   } else {

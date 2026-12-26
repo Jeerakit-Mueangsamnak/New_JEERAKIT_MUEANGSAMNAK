@@ -19,7 +19,7 @@ import { LINE_CARD_COLORS, lineCardFooter, lineCardRows } from '@/lib/line/bill-
 import { fillLineMessage } from '@/lib/line/message-templates'
 import { A4FitPreview } from '@/features/pos/components/A4FitPreview'
 import { fullBillToTemplateData, loadMainBillForm, MAIN_BILL_FORM_MISSING } from '@/features/documents/utils/rental-bill-print'
-import { renderBillFormPagesHtml } from '@/features/documents/utils/transaction-print'
+import { formPageHtml, renderBillFormPagesHtml } from '@/features/documents/utils/transaction-print'
 import { documentPagesToJpegs } from '@/lib/print/print-service'
 import { createClient as createBrowserSupabase } from '@/lib/supabase/client'
 import type { DocumentTemplate } from '@/lib/types/document'
@@ -212,7 +212,8 @@ export function LineNotifyModal({ isOpen, onClose, billData, fullBill }: LineNot
     return () => { alive = false }
   }, [isOpen, mode, billForm])
   const imagePages = React.useMemo(
-    () => (fullBill && billForm ? renderBillFormPagesHtml(fullBillToTemplateData(fullBill), settings.business || {}, billForm) : []),
+    // Each page in the same frame as printing (formPageHtml), so the picture keeps the form's paper margins.
+    () => (fullBill && billForm ? renderBillFormPagesHtml(fullBillToTemplateData(fullBill), settings.business || {}, billForm).map(formPageHtml) : []),
     [fullBill, billForm, settings.business],
   )
 
@@ -451,7 +452,7 @@ export function LineNotifyModal({ isOpen, onClose, billData, fullBill }: LineNot
                 <A4FitPreview printId="line-bill-image-preview" paddingPx={1} className="h-full w-full" align="center" multiPage={imagePages.length > 1}>
                   {imagePages.map((html, idx) => (
                     // Pages come from renderDocumentTemplate, which already sanitizes the HTML.
-                    <div key={idx} className="bg-white text-slate-900" dangerouslySetInnerHTML={{ __html: html }} />
+                    <div key={idx} className={imagePages.length > 1 ? 'h-[297mm] overflow-hidden' : 'h-full'} dangerouslySetInnerHTML={{ __html: html }} />
                   ))}
                 </A4FitPreview>
               </div>

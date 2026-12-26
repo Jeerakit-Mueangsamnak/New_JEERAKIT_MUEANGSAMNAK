@@ -67,7 +67,8 @@ export async function loadQuotationPrintTemplate(): Promise<DocumentTemplate | u
 }
 
 // print-form-page: in print each form page is kept a little under A4 (globals.css) — see there.
-const page = (html: string) => `<div class="print-form-page p-8 text-slate-900 font-sans text-xs bg-white">${html}</div>`
+/** One rendered form page as it is printed (also the LINE bill pictures): the form cancels this p-8 with its own margin. */
+export const formPageHtml = (html: string): string => `<div class="print-form-page p-8 text-slate-900 font-sans text-xs bg-white">${html}</div>`
 
 export function thaiDocDate(isoDay?: string): string {
   const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(isoDay || '')
@@ -96,7 +97,7 @@ export function renderQuotationA4Html(q: Quotation, business: Partial<BusinessSe
 
 export function printQuotationA4(q: Quotation, business: Partial<BusinessSettings>, template: DocumentTemplate): boolean {
   const pages = renderQuotationA4PagesHtml(q, business, template)
-  return pages.length > 0 ? printDocuments(pages.map(page), q.quotationNo) : false
+  return pages.length > 0 ? printDocuments(pages.map(formPageHtml), q.quotationNo) : false
 }
 
 // ─── Bill printed on the shop's own form (POS cart › ประเภทเอกสาร, owner 2026-11-07) ───
@@ -232,12 +233,12 @@ function renderFormPages(
 
 export function printBillForm(data: BillTemplateData, business: Partial<BusinessSettings>, template: DocumentTemplate): boolean {
   const pages = renderBillFormPagesHtml(data, business, template)
-  return pages.length > 0 ? printDocuments(pages.map(page), data.billNo) : false
+  return pages.length > 0 ? printDocuments(pages.map(formPageHtml), data.billNo) : false
 }
 
 /** Already rendered form pages (several forms may be joined) sent to the printer as one job. */
 export function printFormPages(pages: string[], title?: string): boolean {
-  return pages.length > 0 ? printDocuments(pages.map(page), title) : false
+  return pages.length > 0 ? printDocuments(pages.map(formPageHtml), title) : false
 }
 
 /**
@@ -291,7 +292,7 @@ const RETURN_ITEM_FIELD = /\{\{\s*items\.(\d+)\.(returned|normal|damaged|lost|da
 /** Prints a return on the shop's ใบรับคืนบางส่วน form; false when the form gives no page. */
 export function printReturnForm(data: ReturnFormData, business: Partial<BusinessSettings>, template: DocumentTemplate): boolean {
   const pages = renderReturnFormPagesHtml(data, business, template)
-  return pages.length > 0 ? printDocuments(pages.map(page), data.slipNo) : false
+  return pages.length > 0 ? printDocuments(pages.map(formPageHtml), data.slipNo) : false
 }
 
 /** What is still to pay on the bill today, before today's payment: rent + damage − paid before − deposit used. */
