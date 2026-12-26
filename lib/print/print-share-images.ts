@@ -144,17 +144,19 @@ export async function documentToJpegs(target: HTMLElement): Promise<Blob[]> {
   return out
 }
 
-/** The words of shareDocumentImages' small window: printing (default) or แชร์ (LINE window, owner 2026-12-26). */
-export interface ShareWindowText {
+/** How shareDocumentImages' small window works: printing (default) or แชร์ (LINE window, owner 2026-12-26). */
+export interface ShareWindowOptions {
   /** When the share sheet waits for one more tap. */
   ready: string
   /** The button of that tap. */
   button: string
   /** Over the pictures when the device cannot share files. */
   pictures: string
+  /** Show the pictures at once, without the share sheet (a computer: right-click › copy / save the picture). */
+  picturesOnly?: boolean
 }
 
-const PRINT_TEXT: ShareWindowText = { ready: 'เอกสารพร้อมพิมพ์', button: 'พิมพ์', pictures: 'กดค้างที่ภาพ แล้วเลือก แชร์ › พิมพ์' }
+const PRINT_TEXT: ShareWindowOptions = { ready: 'เอกสารพร้อมพิมพ์', button: 'พิมพ์', pictures: 'กดค้างที่ภาพ แล้วเลือก แชร์ › พิมพ์' }
 
 /**
  * Home Screen web app, a print button without the document picker: shows "กำลังเตรียมเอกสาร...", turns
@@ -166,7 +168,7 @@ export async function shareDocumentImages(
   target: HTMLElement,
   title: string | undefined,
   onDone: () => void,
-  text: ShareWindowText = PRINT_TEXT
+  text: ShareWindowOptions = PRINT_TEXT
 ): Promise<void> {
   const urls: string[] = []
   const win = openSmallWindow('กำลังเตรียมเอกสาร...', () => {
@@ -200,7 +202,7 @@ export async function shareDocumentImages(
     )
   }
 
-  if (typeof navigator.share !== 'function' || !navigator.canShare?.({ files })) {
+  if (text.picturesOnly || typeof navigator.share !== 'function' || !navigator.canShare?.({ files })) {
     showPictures()
     return
   }

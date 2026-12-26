@@ -230,8 +230,9 @@ export async function documentPagesToJpegs(pages: string[]): Promise<Blob[]> {
 
 /**
  * แชร์ in the LINE window (owner 2026-12-26): the pages as PNG pictures, laid out as printing lays them out, handed
- * to the device's share sheet (LINE, Messenger, save picture, print...). Where files cannot be shared (some
- * computer browsers) the pictures are shown to right-click and save or copy.
+ * to the device's share sheet (LINE, Messenger, save picture, print...) on iPad / iPhone / Android. On a computer
+ * (owner 2026-12-26, choice ก: the Windows share window has no copy) and where files cannot be shared, the
+ * pictures are shown to right-click and copy or save.
  */
 export function shareDocumentPages(pages: string[], title?: string): void {
   if (typeof window === 'undefined' || pages.length === 0) return
@@ -246,6 +247,7 @@ export function shareDocumentPages(pages: string[], title?: string): void {
     ready: 'รูปบิลพร้อมแชร์',
     button: 'แชร์',
     pictures: 'คลิกขวาหรือกดค้างที่ภาพ เพื่อบันทึกหรือคัดลอกรูป',
+    picturesOnly: !isAppleTouchDevice() && !/Android/i.test(navigator.userAgent),
   })
 }
 

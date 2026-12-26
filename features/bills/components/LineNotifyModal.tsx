@@ -20,7 +20,7 @@ import { fillLineMessage } from '@/lib/line/message-templates'
 import { A4FitPreview } from '@/features/pos/components/A4FitPreview'
 import { fullBillToTemplateData, loadMainBillForm, MAIN_BILL_FORM_MISSING } from '@/features/documents/utils/rental-bill-print'
 import { formPageHtml, renderBillFormPagesHtml } from '@/features/documents/utils/transaction-print'
-import { documentPagesToJpegs, shareDocumentPages } from '@/lib/print/print-service'
+import { documentPagesToJpegs, shareDocumentPages, stagePrintDocuments } from '@/lib/print/print-service'
 import { createClient as createBrowserSupabase } from '@/lib/supabase/client'
 import type { DocumentTemplate } from '@/lib/types/document'
 import type { FullBill } from '@/lib/types/rental-return'
@@ -216,6 +216,8 @@ export function LineNotifyModal({ isOpen, onClose, billData, fullBill }: LineNot
     () => (fullBill && billForm ? renderBillFormPagesHtml(fullBillToTemplateData(fullBill), settings.business || {}, billForm).map(formPageHtml) : []),
     [fullBill, billForm, settings.business],
   )
+  // The browser's own print (right-click › พิมพ์, Ctrl+P) prints the bill shown, not a blank page.
+  useEffect(() => (isOpen && mode === 'IMAGE' ? stagePrintDocuments(imagePages) : undefined), [isOpen, mode, imagePages])
 
   useEffect(() => {
     if (!billData) return
