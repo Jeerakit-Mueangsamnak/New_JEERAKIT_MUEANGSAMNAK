@@ -7,7 +7,7 @@ import {
   TAB_BUTTON_INACTIVE_CLASSES, BUTTON_FUNCTION_COLOURS } from '@/components/common/ActionButton'
 
 import React, { useCallback, useEffect, useState } from 'react'
-import { AlertTriangle, CheckCircle2, Clock, Copy, CreditCard, Link2, Link2Off, MessageSquare, Send, ShieldAlert, ShieldCheck, Sparkles, WalletCards } from 'lucide-react'
+import { AlertTriangle, CheckCircle2, Clock, Copy, CreditCard, Image as ImageIcon, Link2, Link2Off, MessageSquare, Send, ShieldAlert, ShieldCheck, Sparkles, WalletCards } from 'lucide-react'
 import { AppModal, AppModalBody, AppModalFooter, AppModalHeader } from '@/components/common/AppModal'
 import { useToast } from '@/components/common/Toast'
 import { useAuth } from '@/features/auth/contexts/AuthContext'
@@ -17,16 +17,26 @@ import { useSystemSettings } from '@/lib/contexts/SystemSettingsContext'
 import { LineCardPreview } from '@/features/settings/components/LineCardPreview'
 import { LINE_CARD_COLORS, lineCardFooter, lineCardRows } from '@/lib/line/bill-card-design'
 import { fillLineMessage } from '@/lib/line/message-templates'
+import { A4FitPreview } from '@/features/pos/components/A4FitPreview'
+import { fullBillToTemplateData, loadMainBillForm, MAIN_BILL_FORM_MISSING } from '@/features/documents/utils/rental-bill-print'
+import { renderBillFormPagesHtml } from '@/features/documents/utils/transaction-print'
+import { documentPagesToJpegs } from '@/lib/print/print-service'
+import { createClient as createBrowserSupabase } from '@/lib/supabase/client'
+import type { DocumentTemplate } from '@/lib/types/document'
+import type { FullBill } from '@/lib/types/rental-return'
 import {
   confirmLineContactReview,
   getBillLineRecipient,
+  sendBillImageViaLine,
   sendBillViaLine,
   unlinkLineContact,
   type BillLineRecipient,
 } from '@/app/actions/line'
 
-/** ข้อความ = plain text; Flex Card = the bill as a card (title, the note, the bill's rows). */
-export type LineMessageMode = 'TEXT' | 'FLEX'
+/** ข้อความ = plain text; Flex Card = the bill as a card (title, the note, the bill's rows); รูปบิล = pictures of the shop's main bill form. */
+export type LineMessageMode = 'TEXT' | 'FLEX' | 'IMAGE'
+/** LINE takes at most 5 messages at once: up to 4 pages of pictures and the pay card. */
+const BILL_IMAGE_MAX_PAGES = 4
 export type LineTextPreset = 'UPCOMING' | 'OVERDUE' | 'OUTSTANDING' | 'SUMMARY' | 'CUSTOM'
 
 /** Text of each preset, from the stored bill numbers only (nothing is recalculated here). */
@@ -122,6 +132,8 @@ interface LineNotifyModalProps {
   isOpen: boolean
   onClose: () => void
   billData: LineNotifyBillData | null
+  /** The whole bill, for รูปบิล (the same pages the print button gives). */
+  fullBill?: FullBill | null
 }
 
 const presets: Array<{
@@ -138,7 +150,7 @@ const presets: Array<{
   { type: 'CUSTOM', label: 'ปรับแต่งเอง', description: 'พิมพ์ข้อความอิสระ', icon: <Sparkles className="w-3.5 h-3.5 text-purple-600 dark:text-purple-400" />, activeClass: 'border-purple-500 bg-purple-50 dark:bg-purple-950/60 text-purple-800 dark:text-purple-200' },
 ]
 
-export function LineNotifyModal({ isOpen, onClose, billData }: LineNotifyModalProps) {
+export function LineNotifyModal({ isOpen, onClose, billData, fullBill }: LineNotifyModalProps) {
   const { user } = useAuth()
   const isOwner = user?.role === 'OWNER'
   const { showToast } = useToast()
@@ -188,6 +200,21 @@ export function LineNotifyModal({ isOpen, onClose, billData }: LineNotifyModalPr
     setLinkOpen(false)
     setRecipientRound((n) => n + 1)
   }, [])
+
+  // รูปบิล (owner 2026-12-09): the shop's main bill form, read when the tab is opened
+  const [billForm, setBillForm] = useState<DocumentTemplate | null | undefined>(undefined)
+  useEffect(() => {
+    if (!isOpen || mode !== 'IMAGE' || billForm !== undefined) return
+    let alive = true
+    loadMainBillForm()
+      .then((found) => alive && setBillForm(found ?? null))
+      .catch(() => alive && setBillForm(null))
+    return () => { alive = false }
+  }, [isOpen, mode, billForm])
+  const imagePages = React.useMemo(
+    () => (fullBill && billForm ? renderBillFormPagesHtml(fullBillToTemplateData(fullBill), settings.business || {}, billForm) : []),
+    [fullBill, billForm, settings.business],
+  )
 
   useEffect(() => {
     if (!billData) return
@@ -272,6 +299,31 @@ export function LineNotifyModal({ isOpen, onClose, billData }: LineNotifyModalPr
       ? [card.title, designed?.style.badge, message, ...card.rows.map((r) => `${r.label}: ${r.value}`), designed?.style.footer].filter(Boolean).join('\n')
       : outgoingText
 
+  const sendBillImage = async () => {
+    if (imagePages.length === 0) {
+      showToast('ยังส่งไม่ได้', billForm === null ? MAIN_BILL_FORM_MISSING : 'กำลังเตรียมรูปบิล กรุณารอสักครู่', 'ERROR')
+      return null
+    }
+    if (imagePages.length > BILL_IMAGE_MAX_PAGES) {
+      showToast('ส่งเป็นรูปไม่ได้', `บิลนี้ยาว ${imagePages.length} หน้า ส่งเป็นรูปได้ไม่เกิน ${BILL_IMAGE_MAX_PAGES} หน้า`, 'ERROR')
+      return null
+    }
+    const pictures = await documentPagesToJpegs(imagePages)
+    const supabase = createBrowserSupabase()
+    const batch = crypto.randomUUID()
+    const paths: string[] = []
+    for (const [i, picture] of pictures.entries()) {
+      const path = `bills/${billData.id}/${batch}-${i + 1}.jpg`
+      const { error } = await supabase.storage.from('line-bill-images').upload(path, picture, { contentType: 'image/jpeg', upsert: false })
+      if (error) {
+        showToast('ส่งทาง LINE ไม่สำเร็จ', 'อัปโหลดรูปบิลไม่สำเร็จ กรุณาลองใหม่อีกครั้ง', 'ERROR')
+        return null
+      }
+      paths.push(path)
+    }
+    return sendBillImageViaLine({ billId: billData.id, paths, idempotencyKey: newKey() })
+  }
+
   const handleSendLine = async () => {
     if (mode === 'TEXT' && !outgoingText.trim()) {
       showToast('ยังส่งไม่ได้', 'กรุณาระบุข้อความก่อนส่ง', 'ERROR')
@@ -280,12 +332,16 @@ export function LineNotifyModal({ isOpen, onClose, billData }: LineNotifyModalPr
     if (!canSend) return
     setSending(true)
     try {
-      const r = await sendBillViaLine({
-        billId: billData.id,
-        text: outgoingText,
-        idempotencyKey: newKey(),
-        ...(mode === 'FLEX' ? { card: designed ?? { title: card.title, rows: card.rows } } : {}),
-      })
+      const r =
+        mode === 'IMAGE'
+          ? await sendBillImage()
+          : await sendBillViaLine({
+              billId: billData.id,
+              text: outgoingText,
+              idempotencyKey: newKey(),
+              ...(mode === 'FLEX' ? { card: designed ?? { title: card.title, rows: card.rows } } : {}),
+            })
+      if (r === null) return
       if (!r.success || !r.data) {
         showToast('ส่งทาง LINE ไม่สำเร็จ', r.error || 'กรุณาลองใหม่อีกครั้ง', 'ERROR')
         return
@@ -325,10 +381,11 @@ export function LineNotifyModal({ isOpen, onClose, billData }: LineNotifyModalPr
 
       <AppModalBody className="space-y-4">
         {/* Tab bar (owner 2026-11-11): [ข้อความ] [Flex Card] [สร้างลิงก์ LINE]; the last one opens the link window after a confirm */}
-        <div role="tablist" aria-label="รูปแบบการส่ง" className={`${TAB_BAR_SURFACE_CLASSES} grid grid-cols-3`}>
+        <div role="tablist" aria-label="รูปแบบการส่ง" className={`${TAB_BAR_SURFACE_CLASSES} grid grid-cols-4`}>
           {([
             { id: 'TEXT' as const, label: 'ข้อความ', icon: <MessageSquare /> },
             { id: 'FLEX' as const, label: 'Flex Card', icon: <WalletCards /> },
+            { id: 'IMAGE' as const, label: 'รูปบิล', icon: <ImageIcon /> },
           ]).map((b) => (
             <button
               key={b.id}
@@ -386,6 +443,23 @@ export function LineNotifyModal({ isOpen, onClose, billData }: LineNotifyModalPr
           </div>
         )}
 
+        {mode === 'IMAGE' ? (
+          <div className="space-y-1.5">
+            <span className="font-bold text-slate-700 dark:text-slate-300 block text-[11px]">ตัวอย่างรูปบิลที่ลูกค้าจะเห็น</span>
+            {imagePages.length > 0 ? (
+              <div className="h-[420px] rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-100 dark:bg-slate-950 overflow-hidden">
+                <A4FitPreview printId="line-bill-image-preview" paddingPx={1} className="h-full w-full" align="center" multiPage={imagePages.length > 1}>
+                  {imagePages.map((html, idx) => (
+                    // Pages come from renderDocumentTemplate, which already sanitizes the HTML.
+                    <div key={idx} className="bg-white text-slate-900" dangerouslySetInnerHTML={{ __html: html }} />
+                  ))}
+                </A4FitPreview>
+              </div>
+            ) : (
+              <p className="text-xs text-slate-700 dark:text-slate-300">{billForm === null ? MAIN_BILL_FORM_MISSING : fullBill ? 'กำลังเตรียมรูปบิล...' : 'ไม่พบข้อมูลบิล'}</p>
+            )}
+          </div>
+        ) : (
         <>
             {mode === 'FLEX' && designs.length > 0 && (
               <div className="space-y-1.5">
@@ -470,14 +544,17 @@ export function LineNotifyModal({ isOpen, onClose, billData }: LineNotifyModalPr
               </div>
             )}
         </>
+        )}
       </AppModalBody>
 
       <AppModalFooter>
         <button type="button" onClick={onClose} className={`${COMMAND_BUTTON_SIZE_CLASSES} border ${BUTTON_FUNCTION_COLOURS.cancel}`}>ยกเลิก</button>
+        {mode !== 'IMAGE' && (
         <button type="button" onClick={() => copyText(copyableText, 'นำไปวางในแชต LINE ของลูกค้าได้เลย')} className={`${COMMAND_BUTTON_SIZE_CLASSES} border flex items-center ${BUTTON_FUNCTION_COLOURS.share}`}>
           <Copy className="w-4 h-4" />คัดลอกไปส่งเอง
         </button>
-        <button type="button" onClick={handleSendLine} disabled={sending || !canSend || (mode === 'TEXT' && !outgoingText.trim())} title={canSend ? undefined : waitsForCheck ? 'การผูก LINE ยังรอร้านตรวจ' : 'ลูกค้ายังไม่ได้ผูก LINE กับร้าน'} className={`${COMMAND_BUTTON_SIZE_CLASSES} bg-emerald-700 hover:bg-emerald-800 disabled:opacity-50 text-white shadow-lg shadow-emerald-500/30 flex items-center transition-all`}>
+        )}
+        <button type="button" onClick={handleSendLine} disabled={sending || !canSend || (mode === 'TEXT' && !outgoingText.trim()) || (mode === 'IMAGE' && imagePages.length === 0)} title={canSend ? undefined : waitsForCheck ? 'การผูก LINE ยังรอร้านตรวจ' : 'ลูกค้ายังไม่ได้ผูก LINE กับร้าน'} className={`${COMMAND_BUTTON_SIZE_CLASSES} bg-emerald-700 hover:bg-emerald-800 disabled:opacity-50 text-white shadow-lg shadow-emerald-500/30 flex items-center transition-all`}>
           {sending ? <><span className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" />กำลังส่ง...</> : <><Send className="w-4 h-4" />ส่งทาง LINE</>}
         </button>
       </AppModalFooter>

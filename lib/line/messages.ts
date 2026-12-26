@@ -20,6 +20,9 @@ export class LineMessageError extends Error {
   }
 }
 
+/** LINE: an image message link is https and at most 2000 characters */
+const LINE_IMAGE_URL_MAX = 2000
+
 function isText(v: unknown, max: number): v is string {
   return typeof v === 'string' && v.trim() !== '' && v.length <= max
 }
@@ -34,6 +37,11 @@ export function assertValidMessages(messages: unknown): asserts messages is Line
     if (m.quickReply !== undefined) assertQuickReply(m.quickReply)
     if (m.type === 'text') {
       if (!isText(m.text, LINE_LIMITS.textLength)) throw new LineMessageError('LINE_TEXT_INVALID')
+      continue
+    }
+    if (m.type === 'image') {
+      const link = (v: unknown) => typeof v === 'string' && /^https:\/\//.test(v) && v.length <= LINE_IMAGE_URL_MAX
+      if (!link(m.originalContentUrl) || !link(m.previewImageUrl)) throw new LineMessageError('LINE_IMAGE_INVALID')
       continue
     }
     if (m.type === 'template') {

@@ -4,7 +4,7 @@
  * then window.print() runs, then the element is removed.
  */
 import { escapeDocumentHtml } from '@/features/documents/utils/document-html'
-import { askTapToPrint, shareDocumentImages } from '@/lib/print/print-share-images'
+import { askTapToPrint, documentToJpegs, shareDocumentImages } from '@/lib/print/print-share-images'
 import { PAPER_MARGIN, PAPER_MARGIN_MM } from '@/lib/print/paper-margin'
 
 const TARGET_ID = 'central-print-target'
@@ -207,6 +207,26 @@ const APPLE_FORM_PAGE_CSS = `@media print { @supports (-webkit-touch-callout: no
   .print-form-page { width: 100% !important; height: ${297 - 2 * PAPER_MARGIN_MM}mm !important; margin-top: ${APPLE_SPARE_MM}mm !important; padding: 0 !important; display: flex !important; align-items: flex-start !important; justify-content: center !important; }
   .print-form-page > .template-document > div:first-child { width: auto !important; height: auto !important; min-height: 0 !important; max-height: none !important; margin: 0 !important; padding: 0 !important; }
 } }`
+
+/**
+ * The pages as JPEG pictures, laid out exactly as printing lays them out (LINE bill pictures, owner 2026-12-09).
+ * Rendered off-screen in a container of its own, so a document staged for the iPad's own print is left alone.
+ */
+export async function documentPagesToJpegs(pages: string[]): Promise<Blob[]> {
+  if (typeof window === 'undefined' || pages.length === 0) return []
+  const box = document.createElement('div')
+  box.style.position = 'fixed'
+  box.style.left = '-10000px'
+  box.style.top = '0'
+  box.style.width = '210mm'
+  box.innerHTML = documentPagesHtml(pages)
+  document.body.appendChild(box)
+  try {
+    return await documentToJpegs(box)
+  } finally {
+    box.remove()
+  }
+}
 
 /** One A4 page per document (customer forms, bills); `pages` are already-rendered HTML. */
 export function printDocuments(pages: string[], title?: string): boolean {

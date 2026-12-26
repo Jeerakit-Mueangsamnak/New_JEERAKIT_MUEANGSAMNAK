@@ -886,6 +886,7 @@ export default function BillsPage() {
       <LineNotifyModal
         isOpen
         onClose={() => setSelectedBillForLine(null)}
+        fullBill={selectedBillForLine}
         billData={
           selectedBillForLine
             ? {

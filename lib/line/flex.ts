@@ -80,7 +80,7 @@ export function carouselMessage(altText: string, bubbles: Array<LineFlexMessage[
 
 /**
  * การ์ดบิล the shop designed (Settings › LINE): coloured header with the heading and a status label, the bill's
- * rows, an optional text and a closing line. `buttons`: only the server adds them (the pay form of that bill, which the
+ * rows, an optional text and a closing line. `buttons` (up to 4): only the server adds them (the pay form of that bill, which the
  * database checks); a screen sends none.
  */
 export function billDesignMessage(input: { altText: string; title: string; badge?: string; color: string; text?: string; rows: FlexRow[]; footer?: string; buttons?: FlexButton[] }): LineFlexMessage {
@@ -121,7 +121,7 @@ export function billDesignMessage(input: { altText: string; title: string; badge
     })
   })
   const footer = input.footer?.trim()
-  const buttons = (input.buttons ?? []).slice(0, 2).map(button)
+  const buttons = (input.buttons ?? []).slice(0, 4).map(button)
   const footerContents: unknown[] = [
     ...(footer ? [{ type: 'text', text: shorten(footer, 300), size: 'xs', color: '#666666', wrap: true }] : []),
     ...buttons,

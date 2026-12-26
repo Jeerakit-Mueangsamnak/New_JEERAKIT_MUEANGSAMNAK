@@ -11,3 +11,17 @@ export function liffUrl(form: LiffForm, params: Record<string, string> = {}, lif
   const query = new URLSearchParams(params).toString()
   return `https://liff.line.me/${encodeURIComponent(id)}/${form}${query ? `?${query}` : ''}`
 }
+
+/**
+ * ชำระเงิน / แนบสลิป (owner 2026-11-25, reminders 2026-12-09): the two buttons to one bill's own pay form, shared by
+ * the bill card sent from the bills screen and the automatic customer reminders. No LIFF id = no buttons.
+ */
+export function billPayButtons(billId: string, liffId?: string): Array<{ label: string; uri: string; primary?: boolean }> {
+  const pay = liffUrl('pay', { bill: billId }, liffId)
+  const slip = liffUrl('pay', { bill: billId, tab: 'slip' }, liffId)
+  if (!pay || !slip) return []
+  return [
+    { label: 'ชำระเงิน / ดู QR', uri: pay, primary: true },
+    { label: 'แนบสลิป', uri: slip },
+  ]
+}

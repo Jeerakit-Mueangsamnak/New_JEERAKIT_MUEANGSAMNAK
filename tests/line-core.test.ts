@@ -61,7 +61,8 @@ describe('message validation (mirrors _line_messages_valid)', () => {
     [Array(6).fill({ type: 'text', text: 'a' }), 'LINE_MESSAGE_COUNT'],
     [[{ type: 'text', text: '' }], 'LINE_TEXT_INVALID'],
     [[{ type: 'text', text: 'ก'.repeat(5001) }], 'LINE_TEXT_INVALID'],
-    [[{ type: 'image', originalContentUrl: 'https://x' }], 'LINE_MESSAGE_TYPE'],
+    [[{ type: 'image', originalContentUrl: 'https://x' }], 'LINE_IMAGE_INVALID'],
+    [[{ type: 'video', originalContentUrl: 'https://x' }], 'LINE_MESSAGE_TYPE'],
     [[{ type: 'template', altText: 'a', template: { type: 'buttons', text: 'a', actions: [{ type: 'uri', label: 'x', uri: 'http://insecure' }] } }], 'LINE_ACTION_INVALID'],
     ['text', 'LINE_MESSAGE_COUNT'],
   ])('rejects %#', (input, code) => {

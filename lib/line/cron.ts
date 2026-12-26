@@ -4,6 +4,7 @@ import { processOutbox, type OutboxRunResult, type OutboxStore } from './outbox'
 import { LINE_REMINDER_RULES } from './config'
 import { cardMessage } from './flex'
 import { lineOaMessageUrl } from './oa-link'
+import { billPayButtons } from './liff-links'
 import { customerNoticeMessages, renderTemplate, taskPostbackData, textMessage, type TemplateOverrides } from './templates'
 import { type LineMessage, type LineProvider } from './types'
 
@@ -88,9 +89,11 @@ export function reminderMessages(row: Omit<ReminderRow, 'contact_id' | 'dedupe_k
           ยอดค้าง: formatBaht(row.amount),
           ชื่อร้าน: shop.shopName,
         }
+  const owing = row.source_type === 'BILL' && Number(row.amount) > 0
   const messages = customerNoticeMessages(rule.template, rule.label, vars, shop.templates, {
     chatUrl: lineOaMessageUrl(shop.lineId, row.ref_no ? `สอบถาม ${row.ref_no}` : 'สอบถาม'),
     phone: shop.phone,
+    pay: owing ? billPayButtons(row.source_id) : [],
   })
   return { templateKey: rule.template, messages }
 }

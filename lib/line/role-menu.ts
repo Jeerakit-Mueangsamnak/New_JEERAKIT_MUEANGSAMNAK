@@ -12,15 +12,17 @@ import { type LineMessage, type LineQuickReply } from './types'
  * app (owner: ก); the chat shows the list and a button to that page.
  */
 
-export const MENU_ACTIONS = ['bills', 'pay', 'return', 'today', 'photo', 'stock', 'close', 'summary', 'order', 'slips', 'approve'] as const
+export const MENU_ACTIONS = ['bills', 'pay', 'return', 'today', 'photo', 'stock', 'close', 'summary', 'order', 'slips', 'approve', 'billimg'] as const
 export type MenuActionId = (typeof MENU_ACTIONS)[number]
-export type MenuAction = { a: Exclude<MenuActionId, 'stock'> } | { a: 'stock'; c?: string }
+/** billimg (owner 2026-12-09): "ดูรูปบิล" of one bill on the customer's ดูบิล card */
+export type MenuAction = { a: Exclude<MenuActionId, 'stock' | 'billimg'> } | { a: 'stock'; c?: string } | { a: 'billimg'; b: string }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
 export function menuData(action: MenuAction): string {
   const params: Record<string, string> = { kind: 'menu', a: action.a }
   if (action.a === 'stock' && action.c) params.c = action.c
+  if (action.a === 'billimg') params.b = action.b
   return new URLSearchParams(params).toString()
 }
 
@@ -35,6 +37,10 @@ export function parseMenuPostback(data: string | null | undefined): MenuAction |
     if (c === null) return { a }
     return UUID.test(c) ? { a, c } : null
   }
+  if (a === 'billimg') {
+    const b = q.get('b')
+    return b && UUID.test(b) ? { a, b } : null
+  }
   return { a }
 }
 
@@ -47,6 +53,15 @@ export interface MenuBill {
   balance_due: number
   due_date: string | null
   return_at: string | null
+  /** when the shop last sent this bill's pictures (null: never) */
+  image_at?: string | null
+}
+/** "ดูรูปบิล": the bill's latest pictures, links already signed by the server */
+export interface MenuBillImages {
+  result: 'OK' | 'NOT_ALLOWED' | 'NO_IMAGE'
+  bill_no?: string
+  urls?: string[]
+  sent_at?: string
 }
 export interface MenuCustomerBills {
   result: 'OK' | 'NOT_ALLOWED'
@@ -89,6 +104,7 @@ export interface MenuStore {
   menuStaffJobs(lineUserId: string): Promise<MenuStaffJobs>
   menuStock(lineUserId: string, categoryId: string | null): Promise<MenuStock>
   menuOwner(lineUserId: string, what: 'SUMMARY' | 'SLIPS' | 'REGISTER'): Promise<MenuOwner>
+  menuBillImages(lineUserId: string, billId: string): Promise<MenuBillImages>
 }
 
 export interface MenuContext {
@@ -137,6 +153,7 @@ export function customerBillsMessages(r: MenuCustomerBills, payOnly: boolean, ct
     ]
     const pay = b.balance_due > 0 ? ctx.payUrl(b.id) : null
     const buttons: FlexButton[] = pay ? [{ label: 'ชำระเงิน / แนบสลิป', uri: pay, primary: true }] : []
+    if (b.image_at) buttons.push({ label: 'ดูรูปบิล', postback: menuData({ a: 'billimg', b: b.id }), displayText: `ดูรูปบิล ${b.bill_no}` })
     return cardBubble({ altText: `บิล ${b.bill_no}`, title: `บิล ${b.bill_no}`, rows: fields, buttons })
   })
   const head = `${r.customer_name ? `คุณ${r.customer_name} ` : ''}บิลที่ยังเปิดอยู่ ${rows.length} ใบ · ยอดค้างรวม ${baht(r.owed)} บาท`
@@ -145,6 +162,18 @@ export function customerBillsMessages(r: MenuCustomerBills, payOnly: boolean, ct
   // the slip may also come as a picture in this chat (owner 2026-12-03): the chat's camera / photos buttons
   if (payOnly && rows.some((b) => b.balance_due > 0)) out.push({ type: 'text', text: 'โอนแล้วส่งรูปสลิปในแชทนี้ได้เลย', quickReply: SLIP_PHOTO_QUICK_REPLY })
   return out
+}
+
+/** ดูรูปบิล: the pictures the shop last sent, then when (the card keeps the current amounts). */
+export function billImagesMessages(r: MenuBillImages, ctx: MenuContext): LineMessage[] {
+  if (r.result === 'NOT_ALLOWED') return notAllowed(ctx)
+  const urls = (r.urls ?? []).slice(0, 4)
+  if (r.result !== 'OK' || urls.length === 0) return nothing(ctx)
+  const when = r.sent_at ? thDate(r.sent_at) : '-'
+  return [
+    ...urls.map((u): LineMessage => ({ type: 'image', originalContentUrl: u, previewImageUrl: u })),
+    { type: 'text', text: `รูปบิล ${r.bill_no ?? ''} ที่ร้านส่งเมื่อ ${when} · ยอดล่าสุดดูได้ที่ปุ่ม ดูบิล / ยอดค้าง` },
+  ]
 }
 
 /** คิวส่งของ / รับคืนวันนี้: today's queue, then this person's own open tasks. */

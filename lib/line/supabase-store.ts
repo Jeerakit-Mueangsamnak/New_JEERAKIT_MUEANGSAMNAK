@@ -74,6 +74,9 @@ export interface LiffFinanceEntry {
 export const JOB_PHOTO_BUCKET = 'job-photos'
 /** Private bucket of the customers' slips (<bill id>/<uuid>.<ext>, owner 2026-11-25). */
 export const SLIP_BUCKET = 'payment-slips'
+/** bill pictures sent from the bills screen (owner 2026-12-09); LINE keeps showing them while the link works */
+export const BILL_IMAGE_BUCKET = 'line-bill-images'
+const BILL_IMAGE_LINK_SECONDS = 365 * 24 * 60 * 60
 
 /** Pay form (line_pay_form): the bill as its own customer's LINE may see it. */
 export interface LiffPayForm {
@@ -278,6 +281,17 @@ export function createSupabaseLineStore(db: SupabaseClient = createAdminClient()
 
     // chat menu by role (owner 2026-11-26): the database decides from the LINE user id what may be shown
     menuCustomerBills: (lineUserId) => call<MenuCustomerBills>(db, 'line_menu_customer_bills', { p_line_user_id: lineUserId }),
+    // ดูรูปบิล (owner 2026-12-09): only the bill's own customer; LINE gets one-year links to the pictures
+    menuBillImages: async (lineUserId, billId) => {
+      const r = await call<{ result: 'OK' | 'NOT_ALLOWED' | 'NO_IMAGE'; bill_no?: string; paths?: string[]; sent_at?: string }>(db, 'line_menu_bill_images', {
+        p_line_user_id: lineUserId,
+        p_bill_id: billId,
+      })
+      if (r?.result !== 'OK' || !r.paths?.length) return { result: r?.result === 'NOT_ALLOWED' ? 'NOT_ALLOWED' : 'NO_IMAGE' }
+      const { data, error } = await db.storage.from(BILL_IMAGE_BUCKET).createSignedUrls(r.paths, BILL_IMAGE_LINK_SECONDS)
+      const urls = error || !data ? [] : data.map((d) => d.signedUrl).filter((u): u is string => Boolean(u))
+      return urls.length ? { result: 'OK', bill_no: r.bill_no, urls, sent_at: r.sent_at } : { result: 'NO_IMAGE' }
+    },
     menuReturnRequest: async (lineUserId, ownerMessages) => {
       // the owner's notice names the bill that is out (the newest open bill that still holds rented items)
       const bills = await call<MenuCustomerBills>(db, 'line_menu_customer_bills', { p_line_user_id: lineUserId })

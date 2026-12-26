@@ -89,6 +89,21 @@ describe('customer reminders', () => {
     expect(() => reminderMessages({ ...row, rule: 'NOPE' }, SHOP)).toThrow()
   })
 
+  it('a bill still owing carries ชำระเงิน / แนบสลิป to its own pay form; paid bills and appointments do not', () => {
+    vi.stubEnv('NEXT_PUBLIC_LIFF_ID', '1234567890-abcdEFGH')
+    try {
+      const owing = JSON.stringify(reminderMessages(row, SHOP).messages)
+      expect(owing).toContain(`https://liff.line.me/1234567890-abcdEFGH/pay?bill=${TASK}`)
+      expect(owing).toContain(`pay?bill=${TASK}&tab=slip`)
+      expect(owing.indexOf('ชำระเงิน / ดู QR')).toBeLessThan(owing.indexOf('แชทกับร้าน'))
+      expect(() => assertValidMessages(reminderMessages(row, SHOP).messages)).not.toThrow()
+      expect(JSON.stringify(reminderMessages({ ...row, amount: 0 }, SHOP).messages)).not.toContain('liff.line.me')
+      expect(JSON.stringify(reminderMessages({ ...row, rule: 'APPOINTMENT_DUE', source_type: 'APPOINTMENT' }, SHOP).messages)).not.toContain('liff.line.me')
+    } finally {
+      vi.unstubAllEnvs()
+    }
+  })
+
   it('schedule options are validated like the database', () => {
     expect(validateLinePolicy({ reminders: { PAYMENT_DUE: { enabled: true, daysBefore: 3, repeatDays: 2 } }, reminderHour: 9 })).toEqual({ ok: true })
     expect(validateLinePolicy({ reminders: { PAYMENT_DUE: { daysBefore: 99 } } })).toEqual({ ok: false, path: 'line.reminders.PAYMENT_DUE.daysBefore' })

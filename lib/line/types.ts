@@ -40,7 +40,15 @@ export interface LineFlexMessage {
   quickReply?: LineQuickReply
 }
 
-export type LineMessage = LineTextMessage | LineButtonsMessage | LineFlexMessage
+/** Picture (owner 2026-12-09, bill pictures): https links LINE downloads; the preview is the same file. */
+export interface LineImageMessage {
+  type: 'image'
+  originalContentUrl: string
+  previewImageUrl: string
+  quickReply?: LineQuickReply
+}
+
+export type LineMessage = LineTextMessage | LineButtonsMessage | LineFlexMessage | LineImageMessage
 
 /** Result of one call to LINE (or the mock). Never carries the token or the request body. */
 export interface ProviderResult {

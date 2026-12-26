@@ -24,6 +24,7 @@ import {
 } from './catalog'
 import {
   closeTasksMessages,
+  billImagesMessages,
   customerBillsMessages,
   ownerOrderMessages,
   ownerQueueMessages,
@@ -573,7 +574,7 @@ export async function handleCatalogPostback(ev: ParsedEvent, action: CatalogActi
  */
 export async function handleMenuPostback(ev: ParsedEvent, action: MenuAction, deps: WebhookDeps, repliers: Pick<WebhookRepliers, 'replyMessages'>): Promise<void> {
   if (!ev.replyToken) return
-  const customer = action.a === 'bills' || action.a === 'pay' || action.a === 'return'
+  const customer = action.a === 'bills' || action.a === 'pay' || action.a === 'return' || action.a === 'billimg'
   const scope: LineInteractionScope = customer ? 'GENERAL' : 'WORK'
   if (deps.store.checkInteraction && !(await deps.store.checkInteraction(ev.lineUserId, scope, ev.postbackData ?? action.a)).allowed) return
   const s = deps.store
@@ -593,6 +594,11 @@ export async function handleMenuPostback(ev: ParsedEvent, action: MenuAction, de
       if (!s.menuCustomerBills) return
       const r = await s.menuCustomerBills(id)
       return send(() => customerBillsMessages(r, action.a === 'pay', ctx))
+    }
+    case 'billimg': {
+      if (!s.menuBillImages) return
+      const r = await s.menuBillImages(id, action.b)
+      return send(() => billImagesMessages(r, ctx))
     }
     case 'return': {
       if (!s.menuReturnRequest) return

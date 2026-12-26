@@ -112,6 +112,38 @@ async function documentToPictures(target: HTMLElement, title?: string): Promise<
   return files
 }
 
+/** LINE takes a picture's preview only up to 1 MB; the same file is used for both. */
+const LINE_PICTURE_MAX_BYTES = 1_000_000
+
+/**
+ * `target`'s A4 pages as JPEG pictures for LINE (owner 2026-12-09, bill pictures): the same pages printing gives,
+ * each under 1 MB (sharper first, smaller when a page is too heavy).
+ */
+export async function documentToJpegs(target: HTMLElement): Promise<Blob[]> {
+  await waitForImages(target)
+  await document.fonts?.ready
+  const { domToBlob } = await import('modern-screenshot')
+  const wrappers = Array.from(target.querySelectorAll<HTMLElement>('.print-document-wrapper'))
+  const pages = wrappers.length > 0 ? wrappers : [target]
+  const out: Blob[] = []
+  for (const page of pages) {
+    let blob: Blob | null = null
+    for (const [scale, quality] of [[2, 0.85], [1.5, 0.8], [1.2, 0.7]] as const) {
+      blob = await domToBlob(page, {
+        scale,
+        quality,
+        type: 'image/jpeg',
+        backgroundColor: '#ffffff',
+        style: page === target ? { position: 'static', left: '0', top: '0' } : null,
+      })
+      if (blob.size <= LINE_PICTURE_MAX_BYTES) break
+    }
+    if (!blob || blob.size > LINE_PICTURE_MAX_BYTES) throw new Error('PICTURE_TOO_LARGE')
+    out.push(blob)
+  }
+  return out
+}
+
 /**
  * Home Screen web app, a print button without the document picker: shows "กำลังเตรียมเอกสาร...", turns
  * `target` into pictures, then opens the share sheet. When the iPad refuses to open it by itself (the tap

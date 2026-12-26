@@ -3,7 +3,7 @@
 import { createClient as createServerSupabase } from '@/lib/supabase/server'
 import { assertValidMessages, LineMessageError } from '@/lib/line/messages'
 import { jobTaskMessages, taskMessages, textMessage, withTemplateCards } from '@/lib/line/templates'
-import { liffUrl } from '@/lib/line/liff-links'
+import { billPayButtons, liffUrl } from '@/lib/line/liff-links'
 import { type LineMessage } from '@/lib/line/types'
 import { processOutbox } from '@/lib/line/outbox'
 import { lineOaAddFriendUrl, lineOaMessageUrl } from '@/lib/line/oa-link'
@@ -248,6 +248,63 @@ export async function sendBillViaLine(input: {
   return { success: true, data: { ...queued.data, status: status ?? queued.data.status, mode: lineDeliveryMode() } }
 }
 
+/** LINE keeps showing a picture only while its link works: the bill pictures get a one-year link. */
+const BILL_IMAGE_LINK_SECONDS = 365 * 24 * 60 * 60
+const BILL_IMAGE_PATH = /^bills\/[0-9a-f-]{36}\/[0-9a-f-]{36}-[1-4]\.jpg$/
+
+/**
+ * "รูปบิล" on the bill screen (owner 2026-12-09): the pictures the screen made of the shop's main bill form (already
+ * in line-bill-images), then, while money is owed, a card with ชำระเงิน / แนบสลิป of this bill. The database checks
+ * the links and remembers the pictures for the customer's ดูรูปบิล.
+ */
+export async function sendBillImageViaLine(input: {
+  billId: string
+  paths: string[]
+  idempotencyKey: string
+}): Promise<LineActionResult<{ delivery_id: string; status: string; duplicate: boolean; mode: 'mock' | 'live' }>> {
+  if (!input || !UUID.test(input.billId || '')) return bad('ไม่พบบิลนี้')
+  if (!KEY.test(input.idempotencyKey || '')) return bad('คำขอไม่สมบูรณ์ กรุณาลองใหม่')
+  const paths = Array.isArray(input.paths) ? input.paths : []
+  if (paths.length < 1 || paths.length > 4 || paths.some((p) => typeof p !== 'string' || !BILL_IMAGE_PATH.test(p) || !p.startsWith(`bills/${input.billId}/`))) {
+    return bad('รูปบิลไม่ถูกต้อง กรุณาลองใหม่')
+  }
+  const supabase = await createServerSupabase()
+  const images: LineMessage[] = []
+  for (const path of paths) {
+    const { data, error } = await supabase.storage.from('line-bill-images').createSignedUrl(path, BILL_IMAGE_LINK_SECONDS)
+    if (error || !data?.signedUrl) return bad('เตรียมรูปบิลไม่สำเร็จ กรุณาลองใหม่')
+    images.push({ type: 'image', originalContentUrl: data.signedUrl, previewImageUrl: data.signedUrl })
+  }
+  const { data: bill } = await supabase.from('bills').select('bill_no, status, balance_due').eq('id', input.billId).maybeSingle()
+  const owing = Boolean(bill && ['CONFIRMED', 'ACTIVE'].includes(bill.status as string) && Number(bill.balance_due) > 0)
+  const buttons: FlexButton[] = owing ? billPayButtons(input.billId) : []
+  const messages: LineMessage[] = buttons.length
+    ? [
+        ...images,
+        cardMessage({
+          altText: `บิล ${bill?.bill_no ?? ''}`.trim(),
+          title: `บิล ${bill?.bill_no ?? ''}`.trim(),
+          rows: [{ label: 'ยอดค้าง', value: `${Number(bill?.balance_due ?? 0).toLocaleString('th-TH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} บาท` }],
+          buttons,
+        }),
+      ]
+    : images
+  try {
+    assertValidMessages(messages)
+  } catch {
+    return bad('ข้อความไม่ถูกต้องหรือยาวเกินกำหนด')
+  }
+  const queued = await callRpc<{ delivery_id: string; status: string; duplicate: boolean }>('line_bill_send_image', {
+    p_bill_id: input.billId,
+    p_paths: paths,
+    p_messages: messages,
+    p_idempotency_key: input.idempotencyKey,
+  })
+  if (!queued.success || !queued.data) return { success: false, error: queued.error }
+  const status = await runOutboxOnce({ id: queued.data.delivery_id })
+  return { success: true, data: { ...queued.data, status: status ?? queued.data.status, mode: lineDeliveryMode() } }
+}
+
 /** Look of a card the shop designed in Settings › LINE (การ์ดบิล LINE, owner 2026-11-12). */
 type BillCardStyle = { color: string; badge?: string; footer?: string }
 
@@ -256,16 +313,12 @@ type BillCardStyle = { color: string; badge?: string; footer?: string }
  * LIFF form is set up. The database accepts no other action in a bill card.
  */
 async function payButtons(billId: string): Promise<FlexButton[]> {
-  const pay = liffUrl('pay', { bill: billId })
-  const slip = liffUrl('pay', { bill: billId, tab: 'slip' })
-  if (!pay || !slip) return []
+  const buttons = billPayButtons(billId)
+  if (!buttons.length) return []
   const supabase = await createServerSupabase()
   const { data } = await supabase.from('bills').select('status, balance_due').eq('id', billId).maybeSingle()
   if (!data || !['CONFIRMED', 'ACTIVE'].includes(data.status as string) || !(Number(data.balance_due) > 0)) return []
-  return [
-    { label: 'ชำระเงิน / ดู QR', uri: pay, primary: true },
-    { label: 'แนบสลิป', uri: slip },
-  ]
+  return buttons
 }
 
 /** The bill as a Flex Card; the only buttons are the server's pay buttons. */

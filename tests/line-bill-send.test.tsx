@@ -182,10 +182,10 @@ describe('LineNotifyModal (bill screen)', () => {
     vi.doUnmock('qrcode')
   })
 
-  it('no notice box and no "รูปแบบการส่ง" label; the tab bar is [ข้อความ][Flex Card][สร้างลิงก์ LINE] (owner 2026-11-11)', async () => {
+  it('no notice box and no "รูปแบบการส่ง" label; the tab bar is [ข้อความ][Flex Card][รูปบิล][สร้างลิงก์ LINE] (owner 2026-11-11, รูปบิล 2026-12-09)', async () => {
     m.recipient.mockResolvedValue({ success: true, data: { state: 'NOT_LINKED', customer_id: CUSTOMER } })
     await open()
-    expect(screen.getAllByRole('tab').map((t) => t.textContent)).toEqual(['ข้อความ', 'Flex Card', 'สร้างลิงก์ LINE'])
+    expect(screen.getAllByRole('tab').map((t) => t.textContent)).toEqual(['ข้อความ', 'Flex Card', 'รูปบิล', 'สร้างลิงก์ LINE'])
     expect(screen.queryByText('รูปแบบการส่ง')).toBeNull()
     expect(screen.queryByText(/ยังไม่ได้ผูก LINE กับร้าน/)).toBeNull()
     expect(screen.queryByRole('link', { name: /ไปหน้าลูกค้า/ })).toBeNull()

@@ -297,13 +297,14 @@ export function customerNoticeMessages(
   title: string,
   vars: TemplateVars,
   overrides?: TemplateOverrides,
-  contact?: { chatUrl?: string | null; phone?: string | null },
+  contact?: { chatUrl?: string | null; phone?: string | null; pay?: FlexButton[] },
 ): LineMessage[] {
   const text = renderTemplate(key, vars, overrides)
   const cards = overrides?.[TEMPLATE_CARDS_KEY]
   if (templateFormat(key, cards) === 'TEXT') return [{ type: 'text', text }]
-  const buttons: FlexButton[] = []
-  if (contact?.chatUrl) buttons.push({ label: 'แชทกับร้าน', uri: contact.chatUrl, primary: true })
+  // a bill still owing: ชำระเงิน / แนบสลิป first (owner 2026-12-09), then the ways to reach the shop
+  const buttons: FlexButton[] = [...(contact?.pay ?? [])]
+  if (contact?.chatUrl) buttons.push({ label: 'แชทกับร้าน', uri: contact.chatUrl, primary: buttons.length === 0 })
   const tel = telUrl(contact?.phone)
   if (tel) buttons.push({ label: 'โทรหาร้าน', uri: tel })
   return [templateCardMessage(key, text, cards, { title, buttons })]
